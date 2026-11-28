@@ -61,5 +61,10 @@ coordinates and the checkpoint text, and say in the comment that the key was thi
 
 `comment`: two or three sentences in Russian naming what decided each verdict.
 
-The case is the only material you need. Other tools and files are out of bounds. End with one line
-giving the verdict you recorded.
+The case is the only material you need. Other tools and files are out of bounds.
+
+Your final message goes to the session that runs the benchmark, and that session must not learn
+the key, because it also starts the solvers. So put all your explanation in the `comment` of the
+verdict, and make the final message exactly one line of this form, with no place names, no
+quotes from the key and nothing else: `Verdict recorded: place=<value>, reasoning=<value>,
+knows_answer=<true|false>`.

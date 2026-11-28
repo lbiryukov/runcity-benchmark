@@ -1,4 +1,4 @@
-"""rcbench scrape | run | report | sub-start | sub-status | sub-finish | check-perplexity"""
+"""rcbench scrape | run | report | review | sub-start | sub-status | sub-finish | check-perplexity"""
 from __future__ import annotations
 
 import argparse
@@ -116,6 +116,13 @@ def cmd_check_perplexity(a: argparse.Namespace) -> None:
     print(f"Perplexity search works ({len(results)} result)")
 
 
+def cmd_review(a: argparse.Namespace) -> None:
+    from .review import build
+    out = a.results.parent / "review.md"
+    out.write_text(build(a.results, a.tasks), encoding="utf-8")
+    print(f"-> {out}")
+
+
 def main() -> None:
     p = argparse.ArgumentParser(prog="rcbench")
     p.add_argument("--data", type=Path, default=Path("data"))
@@ -162,6 +169,11 @@ def main() -> None:
             sp.add_argument("--transcripts", type=Path,
                             help="where Claude Code keeps subagent transcripts (default: ~/.claude/projects)")
         sp.set_defaults(func=func)
+
+    rv = sub.add_parser("review", help="write review.md next to results.jsonl for checking the judge by hand")
+    rv.add_argument("results", type=Path)
+    rv.add_argument("tasks", nargs="+", type=Path)
+    rv.set_defaults(func=cmd_review)
 
     cp = sub.add_parser("check-perplexity", help="make one ordinary search to see that the Perplexity key works")
     cp.set_defaults(func=cmd_check_perplexity)

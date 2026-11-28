@@ -85,6 +85,10 @@ tools, and on runcity.org. A run means something only if no solver sees them, so
    benchmark's own, or a solver that ran on another model than the run's label. Run it in the same
    session as the run, before the session ends: the transcripts live in this container.
 
+   For a run whose judge the user wants to check by hand, `rcbench review
+   runs/<run>/results.jsonl data/tasks/<event>.jsonl` writes `review.md` beside the results;
+   send the file to the user without opening it.
+
    Then commit the run so it outlives the container: `runs/<run>/`, `data/cache/` and
    `data/quota.json`, on a branch with a draft pull request, without opening the files.
 
