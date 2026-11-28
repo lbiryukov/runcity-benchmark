@@ -12,6 +12,7 @@ dependencies = [
     "perplexityai>=0.50.0",
     "beautifulsoup4>=4.12",
     "requests>=2.31",
+    "mcp>=2.3",
 ]
 
 [project.optional-dependencies]

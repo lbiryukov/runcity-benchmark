@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import urlparse
@@ -68,7 +69,9 @@ class TimeMachine:
     def client(self):
         if self._client is None:
             from perplexity import Perplexity
-            self._client = Perplexity()  # reads PERPLEXITY_API_KEY
+            # In a cloud environment the key is saved as a network secret and added by the proxy,
+            # so the SDK only needs a placeholder to start. Without either, the API answers 401.
+            self._client = Perplexity(api_key=os.environ.get("PERPLEXITY_API_KEY") or "added-by-proxy")
         return self._client
 
     def _cached(self, api: str, payload: dict, call):

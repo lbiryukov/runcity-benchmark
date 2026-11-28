@@ -1,4 +1,4 @@
-"""rcbench scrape | run | report"""
+"""rcbench scrape | run | report | sub-start | sub-finish"""
 from __future__ import annotations
 
 import argparse
@@ -7,8 +7,8 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 
 from . import grade as G
-from .tasks import Task, load_tasks, save_tasks
-from .timemachine import MAX_AGE, Quota, QuotaExceeded, TimeMachine
+from .tasks import load_tasks, save_tasks, select
+from .timemachine import Quota, QuotaExceeded, TimeMachine
 
 
 def cmd_scrape(a: argparse.Namespace) -> None:
@@ -23,21 +23,11 @@ def cmd_scrape(a: argparse.Namespace) -> None:
               f"game date {tasks[0].event_date} -> {out}")
 
 
-def select(tasks: list[Task], a: argparse.Namespace) -> list[Task]:
-    """Riddles only by default; video riddles are skipped because the agent cannot watch them."""
-    picked = [t for t in tasks if t.kind == "riddle" and not t.has_video]
-    if a.mode == "snapshot":
-        now = datetime.now(timezone.utc)
-        in_window = [t for t in picked if now - t.snapshot_as_of(a.margin_days) <= MAX_AGE]
-        if len(in_window) < len(picked):
-            print(f"skipped {len(picked) - len(in_window)} tasks: the game is more than 365 days back")
-        picked = in_window
-    return picked[:a.limit] if a.limit else picked
-
-
 def cmd_run(a: argparse.Namespace) -> None:
     from .agent import run_task
-    tasks = select([t for path in a.tasks for t in load_tasks(path)], a)
+    tasks, skipped = select([t for path in a.tasks for t in load_tasks(path)], a.mode, a.margin_days, a.limit)
+    if skipped:
+        print(f"left out: {skipped}")
     run_dir = a.out / f"{datetime.now(timezone.utc):%Y%m%d-%H%M%S}-{a.model}-{a.mode}"
     run_dir.mkdir(parents=True, exist_ok=True)
     quota = Quota(a.data / "quota.json", a.quota)
@@ -81,6 +71,25 @@ def cmd_report(a: argparse.Namespace) -> None:
             print(f"flag {row['task_id']} ({row['mode']}): {flag}")
 
 
+def cmd_sub_start(a: argparse.Namespace) -> None:
+    from .subscription import start_run
+    run = start_run(a.home, a.tasks, a.mode, a.model, a.limit, a.margin_days, a.quota)
+    if run["skipped"]:
+        print(f"left out: {run['skipped']}")
+    print(f"run {run['run_dir']}: mode {a.mode}, model label {a.model}, {len(run['task_ids'])} tasks")
+    for task_id in run["task_ids"]:
+        print(task_id)
+
+
+def cmd_sub_finish(a: argparse.Namespace) -> None:
+    from .subscription import finish_run
+    path, rows = finish_run(a.home)
+    for r in rows:
+        print(f"  {r['task_id']}: {r['status']}, {r['distance_m']} m, {r['searches']} searches, {r['reads']} reads"
+              + (" [flagged]" if r["flags"] else ""))
+    print(f"-> {path}")
+
+
 def main() -> None:
     p = argparse.ArgumentParser(prog="rcbench")
     p.add_argument("--data", type=Path, default=Path("data"))
@@ -105,6 +114,20 @@ def main() -> None:
     rep = sub.add_parser("report", help="summarize results.jsonl files")
     rep.add_argument("results", nargs="+", type=Path)
     rep.set_defaults(func=cmd_report)
+
+    ss = sub.add_parser("sub-start", help="subscription mode: open a run for Claude Code subagents")
+    ss.add_argument("tasks", nargs="+", type=Path)
+    ss.add_argument("--model", required=True, help="label of the model the subagents will run on, e.g. sonnet")
+    ss.add_argument("--mode", choices=["snapshot", "live", "closed"], default="closed")
+    ss.add_argument("--limit", type=int)
+    ss.add_argument("--margin-days", type=int, default=1)
+    ss.add_argument("--quota", type=int, default=50)
+    ss.add_argument("--home", type=Path, default=Path.cwd(), help="repository root (where data/ and runs/ live)")
+    ss.set_defaults(func=cmd_sub_start)
+
+    sf = sub.add_parser("sub-finish", help="subscription mode: grade the open run")
+    sf.add_argument("--home", type=Path, default=Path.cwd())
+    sf.set_defaults(func=cmd_sub_finish)
 
     a = p.parse_args()
     a.func(a)
