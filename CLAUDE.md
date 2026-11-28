@@ -11,5 +11,7 @@ published answers. `README.md` has the design; `src/rcbench/` the code; tests ru
   the Perplexity Time Machine requests ever spent and has to survive between sessions.
 - `data/tasks/` and `data/raw/` hold the published answers: do not open them unless the task is
   about the scraper itself.
+- Only games played after the solvers' model's knowledge cutoff may be run (`--model-cutoff` is required);
+  check the game date against it before every run and do not work around the refusal.
 - A run is continued from its directory: `rcbench sub-resume runs/<run>`, then `rcbench sub-status`.
 - Work on a branch and open a draft pull request; `main` is the stable line.

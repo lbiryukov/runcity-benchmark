@@ -31,7 +31,8 @@ def cmd_scrape(a: argparse.Namespace) -> None:
         save_tasks(tasks, out)
         reasons = Counter(exclusion_reason(t) or "TASK" for t in tasks)
         with_stats = sum(t.human_teams is not None for t in tasks)
-        print(f"{slug}: {len(tasks)} checkpoints, game date {tasks[0].event_date}, "
+        print(f"{slug}: {len(tasks)} checkpoints, game date {tasks[0].event_date} (run only models whose "
+              f"knowledge cutoff is before it), "
               f"team statistics for {with_stats} -> {out}")
         for reason, n in reasons.most_common():
             print(f"  {n:4d}  {'benchmark tasks (text riddles)' if reason == 'TASK' else 'excluded: ' + reason}")
@@ -42,7 +43,8 @@ def cmd_scrape(a: argparse.Namespace) -> None:
 
 
 def _select(tasks, mode: str, a: argparse.Namespace):
-    picked, excluded, notes = select(tasks, mode, a.margin_days, a.limit, a.with_images, a.allow_old_games)
+    picked, excluded, notes = select(tasks, mode, a.margin_days, a.limit, a.with_images, a.allow_old_games,
+                                     a.model_cutoff)
     for note in notes:
         print(note)
     for reason, n in sorted(excluded.items(), key=lambda kv: -kv[1]):
@@ -95,7 +97,10 @@ def cmd_run(a: argparse.Namespace) -> None:
         tasks = [by_id[i] for i in manifest["tasks"]["selected"] if i in by_id]
         manifest.setdefault("resumes", []).append({"at": M.now(), "code": code, "changed": changed})
     else:
-        tasks, excluded = _select(all_tasks, a.mode, a)
+        try:
+            tasks, excluded = _select(all_tasks, a.mode, a)
+        except ValueError as e:
+            raise SystemExit(f"run not started: {e}")
         run_dir = a.out / f"{datetime.now(timezone.utc):%Y%m%d-%H%M%S}-{a.model}-{a.mode}"
         run_dir.mkdir(parents=True, exist_ok=False)   # a new run never inherits another run's files
         config = {k: getattr(a, k) for k in CONFIG_KEYS}
@@ -228,7 +233,7 @@ def cmd_sub_start(a: argparse.Namespace) -> None:
     from .subscription import start_run
     try:
         run = start_run(a.home, a.tasks, a.model, tuple(a.arms), a.limit, a.margin_days, a.quota, a.max_requests,
-                        a.with_images, a.allow_old_games)
+                        a.with_images, a.allow_old_games, a.model_cutoff)
     except (ValueError, PauseRun) as e:
         raise SystemExit(f"run not started: {e}")
     for note in run["notes"]:
@@ -384,7 +389,8 @@ def main() -> None:
     r.add_argument("--notify-url", default=os.environ.get("RCBENCH_NOTIFY_URL"),
                    help="webhook that receives a plain-text message when the run pauses or completes "
                         "(default: $RCBENCH_NOTIFY_URL)")
-    r.add_argument("--model-cutoff", help="the model's knowledge cutoff, YYYY-MM-DD, to mark games it may remember")
+    r.add_argument("--model-cutoff", help="required for a new run: the model's knowledge cutoff, YYYY-MM-DD; "
+                                          "only games played after it are run")
     r.add_argument("--out", type=Path, default=Path("runs"))
     r.set_defaults(func=cmd_run)
 
@@ -403,6 +409,8 @@ def main() -> None:
     ss.add_argument("--quota", type=int, default=50, help="Time Machine requests allowed per API, in total")
     ss.add_argument("--max-requests", type=int, default=100,
                     help="web calls (searches and page reads together) one solver may make")
+    ss.add_argument("--model-cutoff", required=True,
+                    help="knowledge cutoff of the solvers' model, YYYY-MM-DD; only games played after it are taken")
     ss.add_argument("--with-images", action="store_true", help="also take riddles that need a picture")
     ss.add_argument("--allow-old-games", action="store_true",
                     help="closed and live arms only: take games older than the 365-day snapshot window")

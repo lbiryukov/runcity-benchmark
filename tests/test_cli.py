@@ -4,7 +4,7 @@ import sys
 
 import pytest
 
-from fakes import OLD_DAY, FakePerplexity, RoutedClaude, make_task
+from fakes import CUTOFF, EVENT_DAY, OLD_DAY, FakePerplexity, RoutedClaude, make_task
 from rcbench import cli
 from rcbench import manifest as M
 from rcbench.tasks import save_tasks
@@ -26,8 +26,9 @@ def env(tmp_path, monkeypatch):
     monkeypatch.setattr(TimeMachine, "client", property(lambda self: box.pplx))
     monkeypatch.setattr(M, "notify", lambda url, text: box.notes.append(text))
 
-    def run(*args):
-        monkeypatch.setattr(sys, "argv", ["rcbench", "--data", str(tmp_path / "data"), "run", *map(str, args),
+    def run(*args, cutoff=CUTOFF):
+        extra = [] if "--resume" in args or cutoff is None else ["--model-cutoff", cutoff]
+        monkeypatch.setattr(sys, "argv", ["rcbench", "--data", str(tmp_path / "data"), "run", *map(str, args), *extra,
                                           "--out", str(tmp_path / "runs")])
         try:
             cli.main()
@@ -147,3 +148,12 @@ def test_a_new_run_starts_from_nothing_but_the_search_cache(env):
     assert claude.agent_calls == 2 and claude.judge_calls == 1     # the model and the judge were asked again
     assert row["verdict"]["place"] == "wrong" and row["cache_hits"] == 1 and row["transcript"][0]["cached"] is True
     assert len(env.pplx.search_calls) == 1                         # only the identical search was replayed
+
+
+def test_only_games_after_the_model_cutoff_are_run(env, capsys):
+    env.use(RoutedClaude())
+    assert "knowledge cutoff is not given" in env.run(env.tasks_file, "--mode", "closed", cutoff=None)
+    for cutoff in (EVENT_DAY, "2099-01-01"):                                  # the game day itself counts as known
+        for mode in ("snapshot", "closed", "live"):
+            assert "no tasks to run" in env.run(env.tasks_file, "--mode", mode, "--allow-old-games", cutoff=cutoff)
+    assert "knowledge cutoff" in capsys.readouterr().out

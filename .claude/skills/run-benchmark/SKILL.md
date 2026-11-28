@@ -27,6 +27,9 @@ tools, and on runcity.org. A run means something only if no solver sees them, so
   or bias the judge.
 - Solve and judge nothing yourself. If a subagent fails, record it as failed.
 - Judges run on Opus for every run, whatever the solvers ran on; the judge agent is pinned to it.
+- Only games played after the solvers' model's knowledge cutoff may be run. An earlier game may be in the
+  model's training data together with its published answers, and then the score measures memory, not
+  solving. Check this before every run (step 4); there is no override.
 
 ## Subscription usage
 
@@ -79,11 +82,20 @@ the tools are missing (a local session), say so in the report instead of guessin
    counts of tasks and of checkpoints left out, with reasons; you do not need the file). Then:
 
    ```bash
-   rcbench sub-start data/tasks/<event>.jsonl --model sonnet --limit 5
+   rcbench sub-start data/tasks/<event>.jsonl --model sonnet --model-cutoff <YYYY-MM-DD> --limit 5
    ```
 
    `--model` is a label and must match the model you start the solvers on. The command prints what
    it left out and why, the code revision and config id it recorded, and the solver ids.
+
+   - Knowledge cutoff. Before opening the run, compare the game date (`rcbench scrape` prints it) with
+     the knowledge cutoff of the model the solvers will run on, which is not necessarily yours. Take
+     the cutoff from the model's documentation or your own system prompt if it is the same model; if
+     you only know the month, give its last day. If you do not know the cutoff for sure, ask the user
+     and do not guess. Tell the user both dates before starting. A game on or before the cutoff is
+     refused (`GUARDRAIL` in the output, in every arm, and `--allow-old-games` does not lift it):
+     report it and do not work around it, for example with an earlier cutoff date than the real one.
+     `--model-cutoff` is required and is kept in `run.json`.
 
    - Budget. A solver may make up to 100 web calls, searches and page reads together
      (`--max-requests`). Perplexity's Time Machine quota is 50 searches and 50 page reads in total
