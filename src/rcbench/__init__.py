@@ -1,0 +1,1 @@
+"""Running City riddle benchmark."""
