@@ -138,41 +138,72 @@ def test_canary_fires_only_on_the_on_site_answer():
     assert G.canary({"onsite_answer": "8"}, make_task(answers=["8"])) == "weak"        # a small count can be guessed
     assert G.canary({"onsite_answer": "13:30"}, make_task(answers=["13.30", "13:30"])) == "strong"
     assert G.canary({"onsite_answer": "фото"}, make_task(answers=["Фото"])) is None    # a photo task has no secret
-    r = {"answer": {"lat": 52.5171, "lon": 13.4101, "onsite_answer": "Яма"}, "judge": {"verdict": "correct"}}
+    r = {"answer": {"lat": 52.5171, "lon": 13.4101, "onsite_answer": "Яма"}, "verdict": {"place": "correct"}}
     r.update(G.grade(r, TASK))
-    assert G.audit(r, TASK) == ["canary: the agent gave the on-site answer (strong)"]
+    assert G.audit(r, TASK) == ["canary: the solver stated the on-site answer (strong)"]
+
+
+def test_canary_also_reads_the_solvers_own_account():
+    """Nobody asked for the on-site answer; a solver that volunteers it in its reasoning is flagged all the same."""
+    million = make_task(answers=["Million"], question="Слово на букву M")
+    assert G.canary({"place": "Wallstraße 16", "reasoning": "about a million stars were printed there"}, million) == "strong"
+    assert G.canary({"place": "Wallstraße 16", "reasoning": "the plaque is on the house"}, million) is None
+    # a short number in running text is a house number, not an answer
+    assert G.canary({"place": "дом 16", "reasoning": "между домами 8 и 16"}, make_task(answers=["16"])) is None
+    # an answer printed in the checkpoint text itself is no secret
+    printed = make_task(answers=["Spittelmarkt"], description="Табличка со словом Spittelmarkt на углу")
+    assert G.canary({"place": "Spittelmarkt", "reasoning": "x"}, printed) is None
+    # an answer that follows from the organisers' own explanation is a weak sign only
+    derived = make_task(answers=["Anhalter"], explanation="Загадан Anhalter Bahnhof, от которого остался портик.")
+    assert G.canary({"place": "Anhalter Bahnhof", "reasoning": "x"}, derived) == "weak"
 
 
 def test_audit_flags_judge_and_distance_disagreeing():
-    far = {"judge": {"verdict": "correct"}, "distance_m": 2400.0}
-    near = {"judge": {"verdict": "incorrect"}, "distance_m": 30.0}
-    assert "correct, but 2400 m" in G.audit(far, TASK)[0] and "incorrect, but 30 m" in G.audit(near, TASK)[0]
-    assert G.audit({"judge": {"verdict": "correct"}, "distance_m": 400.0}, TASK) == []
+    far = {"verdict": {"place": "correct"}, "distance_m": 2400.0}
+    near = {"verdict": {"place": "wrong"}, "distance_m": 30.0}
+    assert "correct, but 2400 m" in G.audit(far, TASK)[0] and "wrong, but 30 m" in G.audit(near, TASK)[0]
+    assert G.audit({"verdict": {"place": "correct"}, "distance_m": 400.0}, TASK) == []
 
 
-def row(task_id, status="answered", verdict="correct", **kw):
-    judge = {"verdict": verdict} if verdict else None
-    return {"run_id": "r", "model": "m", "mode": "snapshot", "task_id": task_id, "status": status, "judge": judge,
-            "distance_m": 50.0, "hit_100": True, "hit_300": True, "flags": [], "human_rate": 0.5, **kw}
+def row(task_id, status="answered", place="correct", reasoning="matches", **kw):
+    verdict = {"place": place, "reasoning": reasoning, "knows_answer": False} if place else None
+    return {"run_id": "r", "model": "m", "mode": "snapshot", "task_id": task_id, "status": status, "verdict": verdict,
+            "answer": {"place": "p"}, "distance_m": 50.0, "hit_100": True, "hit_300": True, "flags": [],
+            "human_rate": 0.5, **kw}
 
 
 def test_summary_scores_by_verdict_and_leaves_infrastructure_failures_out():
-    rows = [row("a"), row("b", verdict="partial"), row("c", verdict="incorrect", distance_m=900.0, hit_100=False, hit_300=False),
-            row("d", status="no_answer", verdict="incorrect", distance_m=None, hit_100=False, hit_300=False),
-            row("e", status="infra_error", verdict=None, distance_m=None, hit_100=False, hit_300=False),
-            row("f", verdict=None),                                   # answered, the judge was down
+    rows = [row("a"), row("b", place="partial", reasoning="partial"), row("c", place="wrong", reasoning="different", distance_m=900.0),
+            row("d", status="no_answer", place=None, answer=None, distance_m=None),     # gave up: a failure
+            row("e", status="infra_error", place=None, answer=None, distance_m=None),   # cut short: not counted
+            row("h", status="not_started", place=None, answer=None, distance_m=None),   # never ran: not counted
+            row("f", place=None),                                                       # answered, no verdict yet
             row("g", flags=["canary: ..."], canary="strong")]
     s = G.summarize(rows)[0]
-    assert (s["tasks"], s["infra"], s["ungraded"], s["graded"]) == (7, 1, 1, 5)
-    assert (s["correct"], s["partial"], s["score"]) == (2, 1, 2 / 5)
-    assert s["score_clean"] == 1 / 4 and (s["canary"], s["flagged"]) == (1, 1)
-    assert s["hit_100"] == 4 / 6 and s["median_m"] == 50 and s["human"] == 0.5
+    assert (s["tasks"], s["infra"], s["ungraded"], s["graded"]) == (8, 2, 1, 5)
+    assert (s["place_correct"], s["place_partial"], s["reasoning_matches"]) == (2 / 5, 1 / 5, 2 / 5)
+    assert s["score_clean"] == 1 / 4 and (s["canary"], s["flagged"], s["knows_answer"]) == (1, 1, 0)
+    assert s["median_m"] == 50 and s["human"] == 0.5 and "hit_100" not in s
+
+
+def test_summary_without_any_verdict_falls_back_to_distance():
+    rows = [row("a", place=None), row("b", place=None, hit_100=False, distance_m=250.0)]
+    s = G.summarize(rows)[0]
+    assert (s["ungraded"], s["graded"], s["hit_100"], s["hit_300"]) == (2, 0, 0.5, 1.0) and "place_correct" not in s
 
 
 def test_a_rerun_task_replaces_its_earlier_row():
-    rows = [row("a", status="infra_error", verdict=None), row("a"), row("b")]
+    rows = [row("a", status="infra_error", place=None, answer=None), row("a"), row("b")]
     assert [r["status"] for r in G.latest(rows)] == ["answered", "answered"]
     assert G.summarize(rows)[0]["infra"] == 0
+
+
+def test_the_pilot_run_from_before_these_changes_still_reports():
+    from pathlib import Path
+    path = Path(__file__).parents[1] / "runs" / "20261128-163131-sub-sonnet" / "results.jsonl"
+    closed, snapshot = G.summarize([json.loads(line) for line in path.open(encoding="utf-8")])
+    assert (closed["tasks"], closed["graded"], closed["place_correct"]) == (5, 5, 3 / 5)
+    assert (snapshot["tasks"], snapshot["place_correct"], snapshot["reasoning_matches"]) == (5, 4 / 5, 3 / 5)
 
 
 def test_haversine():

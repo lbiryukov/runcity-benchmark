@@ -1,0 +1,15 @@
+# runcity-benchmark
+
+Benchmark of how well an agent solves Running City (runcity.org) riddles without finding the
+published answers. `README.md` has the design; `src/rcbench/` the code; tests run with `pytest`.
+
+- To run the benchmark on the Claude subscription, use the `run-benchmark` skill. It has rules
+  about what the orchestrating session may read; follow them from the first step.
+- This repository is private and must stay so while it holds `data/tasks/` (Runcity's riddles with
+  the published answers), `data/cache/` (copies of pages the solvers were shown) and `runs/` (results
+  and transcripts). These are committed: they are the benchmark's database. `data/quota.json` counts
+  the Perplexity Time Machine requests ever spent and has to survive between sessions.
+- `data/tasks/` and `data/raw/` hold the published answers: do not open them unless the task is
+  about the scraper itself.
+- A run is continued from its directory: `rcbench sub-resume runs/<run>`, then `rcbench sub-status`.
+- Work on a branch and open a draft pull request; `main` is the stable line.

@@ -47,6 +47,7 @@ def save_tasks(tasks: list[Task], path: Path) -> None:
 
 
 def load_tasks(path: Path) -> list[Task]:
+    from .filters import detect_media   # filters needs Task, so the import waits until here
     known = {f.name for f in fields(Task)}
     tasks = []
     with path.open(encoding="utf-8") as f:
@@ -54,7 +55,9 @@ def load_tasks(path: Path) -> list[Task]:
             if not line.strip():
                 continue
             row = json.loads(line)
-            if row.get("has_video") and not row.get("media"):   # files written before `media` existed
-                row["media"] = ["video"]
+            if "media" not in row:          # a file written before `media` existed
+                row["media"] = detect_media(row.get("description", ""), row.get("image_urls", []))
+                if row.get("has_video") and "video" not in row["media"]:
+                    row["media"].append("video")
             tasks.append(Task(**{k: v for k, v in row.items() if k in known}))
     return tasks

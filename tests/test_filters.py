@@ -65,3 +65,10 @@ def test_a_usable_riddle_is_not_dropped_for_an_excluded_twin():
     text = make_task("2", description=RIDDLE + "Дом 2.")
     mark_duplicates([video, text])
     assert text.duplicate_of == "" and exclusion_reason(text) is None
+
+
+def test_short_texts_are_not_compared():
+    a = make_task("1", description="См. рисунок. Найдите подарок.", explanation="Загадана Wallstraße")
+    b = make_task("2", description="См. рисунок. Найдите памятник.", explanation="Загадана Waldstraße")
+    mark_duplicates([a, b])
+    assert b.duplicate_of == ""

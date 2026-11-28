@@ -56,7 +56,8 @@ class RoutedClaude:
     def _create(self, **kw):
         if "format" in kw.get("output_config", {}):
             self.judge_calls += 1
-            text = json.dumps({"reason": "то же место", "verdict": self.verdict}, ensure_ascii=False)
+            text = json.dumps({"comment": "то же место", "place": self.verdict, "reasoning": "matches",
+                               "knows_answer": False}, ensure_ascii=False)
             return reply("end_turn", [NS(type="text", text=text)])
         self.agent_calls += 1
         if self.agent_calls in self.fail_agent_calls:

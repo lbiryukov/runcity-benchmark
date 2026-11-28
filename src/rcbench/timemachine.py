@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -25,7 +26,6 @@ from urllib.parse import urlparse
 
 from .errors import InfraError, PauseRun
 
-CACHE_VERSION = 2
 MAX_QUERIES = 5
 MAX_AGE = timedelta(days=365)
 
@@ -85,7 +85,9 @@ class TimeMachine:
     def client(self):
         if self._client is None:
             from perplexity import Perplexity
-            self._client = Perplexity()  # reads PERPLEXITY_API_KEY
+            # In a cloud environment the key is saved as a network secret and added by the proxy,
+            # so the SDK only needs a placeholder to start. Without either, the API answers 401.
+            self._client = Perplexity(api_key=os.environ.get("PERPLEXITY_API_KEY") or "added-by-proxy")
         return self._client
 
     def _send(self, api: str, call):
@@ -114,11 +116,14 @@ class TimeMachine:
     def _cached(self, api: str, payload: dict, call):
         # A live answer is only "the web today" on the day it was fetched.
         stamp = self.snapshot_as_of.isoformat() if self.snapshot_as_of else f"live:{datetime.now(timezone.utc):%Y-%m-%d}"
-        request = {"version": CACHE_VERSION, "api": api, "as_of": stamp, **payload}
-        key = hashlib.sha256(json.dumps(request, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+        request = {"api": api, "as_of": stamp, **payload}
+        key = hashlib.sha256(json.dumps([api, stamp, payload], sort_keys=True, ensure_ascii=False).encode()).hexdigest()
         path = self.cache_dir / api / f"{key}.json"
         if self.use_cache and path.exists():
             entry = json.loads(path.read_text(encoding="utf-8"))
+            if isinstance(entry, list):           # stored before entries carried their request; same key scheme
+                self.last_from_cache = True
+                return entry
             if entry.get("request") == request:   # the stored request must be this very request
                 self.last_from_cache = True
                 return entry["result"]

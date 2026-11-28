@@ -7,9 +7,13 @@ has not been taken already.
 from __future__ import annotations
 
 import re
+from datetime import datetime, timedelta, timezone
 from difflib import SequenceMatcher
 
 from .tasks import Task
+
+SNAPSHOT_WINDOW = timedelta(days=365)   # how far back Perplexity's Time Machine reaches
+WINDOW_WARNING_DAYS = 14
 
 URL = re.compile(r"https?://\S+|www\.\S+", re.I)
 VIDEO_HOST = re.compile(r"youtu\.?be|vimeo\.|rutube\.|vkvideo\.|vk\.com/(video|clip)|tiktok\.|dzen\.ru/video|\.(mp4|mov|webm)\b", re.I)
@@ -23,7 +27,8 @@ HEAR_AUDIO = re.compile(r"\b(?:см\.|см\s|слушай(?:те)?\s|послу�
 
 TEXT_SIMILARITY = 0.70       # riddle texts this close are the same riddle with a different on-site object
 SOLUTION_SIMILARITY = 0.85   # the organisers explain both with the same "Отгадка"
-MIN_SOLUTION_CHARS = 40      # shorter solutions ("Загадана Wallstraße") look alike without being the same
+MIN_TEXT_CHARS = 60          # shorter riddles ("См. рисунок. Найдите подарок.") look alike without being the same
+MIN_SOLUTION_CHARS = 40      # and so do shorter solutions ("Загадана Wallstraße")
 
 
 def detect_media(description: str, image_urls: list[str]) -> list[str]:
@@ -57,7 +62,8 @@ def similar(a: str, b: str, threshold: float) -> bool:
 
 
 def same_riddle(a: Task, b: Task) -> bool:
-    if similar(a.description, b.description, TEXT_SIMILARITY):
+    if (min(len(a.description), len(b.description)) >= MIN_TEXT_CHARS
+            and similar(a.description, b.description, TEXT_SIMILARITY)):
         return True
     return (min(len(a.explanation), len(b.explanation)) >= MIN_SOLUTION_CHARS
             and similar(a.explanation, b.explanation, SOLUTION_SIMILARITY))
@@ -101,3 +107,40 @@ def exclusion_reason(task: Task, with_images: bool = False, ignore_duplicate: bo
     if task.duplicate_of and not ignore_duplicate:
         return "duplicate of an earlier task"
     return None
+
+
+def select(tasks: list[Task], mode: str, margin_days: int = 1, limit: int | None = None, with_images: bool = False,
+           allow_old_games: bool = False) -> tuple[list[Task], dict[str, int], list[str]]:
+    """The tasks a run covers, how many checkpoints each rule left out, and messages for the operator.
+
+    Guardrail: the web snapshot reaches 365 days back. An older game has no snapshot arm at all, and a closed
+    or live result for it means nothing without one, so such games are refused in every mode;
+    `allow_old_games` lets them through for closed and live only.
+    """
+    mark_duplicates(tasks)   # again, across everything loaded: the files may come from separate scrapes
+    excluded: dict[str, int] = {}
+    picked, notes = [], []
+    for t in tasks:
+        reason = exclusion_reason(t, with_images)
+        if reason:
+            excluded[reason] = excluded.get(reason, 0) + 1
+        else:
+            picked.append(t)
+
+    now = datetime.now(timezone.utc)
+    too_old = [t for t in picked if now - t.snapshot_as_of(margin_days) > SNAPSHOT_WINDOW]
+    not_yet = [t for t in picked if t.snapshot_as_of(margin_days) > now]
+    if too_old and (mode == "snapshot" or not allow_old_games):
+        games = sorted({f"{t.event} ({t.event_date})" for t in too_old})
+        notes.append(f"GUARDRAIL: {len(too_old)} tasks left out, their games are more than 365 days back and "
+                     f"cannot be processed correctly: {', '.join(games)}")
+        excluded["game older than the 365-day snapshot window"] = len(too_old)
+        picked = [t for t in picked if t not in too_old]
+    if not_yet:
+        excluded["snapshot date is in the future"] = len(not_yet)
+        picked = [t for t in picked if t not in not_yet]
+    for event in sorted({t.event for t in picked}):
+        left = min((SNAPSHOT_WINDOW - (now - t.snapshot_as_of(margin_days))).days for t in picked if t.event == event)
+        if 0 <= left <= WINDOW_WARNING_DAYS:
+            notes.append(f"WARNING: {event} leaves the 365-day snapshot window in {left} days; finish its runs before that")
+    return (picked[:limit] if limit else picked), excluded, notes

@@ -56,7 +56,7 @@ def test_a_run_records_what_produced_it(env):
 
     rows = env.rows()
     assert [r["status"] for r in rows] == ["answered", "answered"] and (claude.agent_calls, claude.judge_calls) == (2, 2)
-    assert all(r["judge"]["verdict"] == "correct" and r["config_sha"] and r["run_id"] == manifest["run_id"] for r in rows)
+    assert all(r["verdict"]["place"] == "correct" and r["config_sha"] and r["run_id"] == manifest["run_id"] for r in rows)
     assert rows[0]["human_rate"] == 0.75 and rows[0]["game_age_days"] == 40
     for folder in ("conversations", "judge"):
         assert sorted(p.name for p in (env.run_dir() / folder).iterdir()) == ["x2026__cp700.json", "x2026__cp701.json"]
@@ -85,16 +85,16 @@ def test_infrastructure_failure_is_kept_apart_and_the_task_continues_mid_convers
     env.use(RoutedClaude(fail_agent_calls={2}))                # the model API dies after the first task's search
     assert env.run(env.tasks_file, "--model", "m", "--limit", "1") == cli.EXIT_PAUSED
     row = env.rows()[0]
-    assert row["status"] == "infra_error" and "500" in row["error"] and "judge" not in row
+    assert row["status"] == "infra_error" and "500" in row["error"] and "verdict" not in row
     assert M.read(env.run_dir())["status"] == "incomplete"
-    monkey_report(env, capsys, expect={"tasks": "1", "infra": "1", "graded": "0", "score": "-"})
+    monkey_report(env, capsys, expect={"tasks": "1", "infra": "1", "graded": "0", "place_correct": "-"})
 
     claude = RoutedClaude()
     env.use(claude)
     assert env.run("--resume", env.run_dir()) == 0
     assert claude.agent_calls == 1 and len(env.pplx.search_calls) == 1   # went on from the stored search result
     assert env.rows()[-1]["status"] == "answered" and env.rows()[-1]["searches"] == 1
-    monkey_report(env, capsys, expect={"tasks": "1", "infra": "0", "graded": "1", "score": "1.00"})
+    monkey_report(env, capsys, expect={"tasks": "1", "infra": "0", "graded": "1", "place_correct": "1.00"})
 
 
 def monkey_report(env, capsys, expect):
@@ -138,12 +138,12 @@ def test_a_new_run_starts_from_nothing_but_the_search_cache(env):
     env.use(RoutedClaude())
     assert env.run(env.tasks_file, "--model", "m", "--limit", "1") == 0
     first = env.run_dir()
-    claude = RoutedClaude(verdict="incorrect")
+    claude = RoutedClaude(verdict="wrong")
     env.use(claude)
     import time; time.sleep(1.1)                       # run directories are named by the second
     assert env.run(env.tasks_file, "--model", "m", "--limit", "1") == 0
     second = next(p for p in (env.tmp / "runs").iterdir() if p != first)
     row = json.loads((second / "results.jsonl").read_text(encoding="utf-8"))
     assert claude.agent_calls == 2 and claude.judge_calls == 1     # the model and the judge were asked again
-    assert row["judge"]["verdict"] == "incorrect" and row["cache_hits"] == 1 and row["transcript"][0]["cached"] is True
+    assert row["verdict"]["place"] == "wrong" and row["cache_hits"] == 1 and row["transcript"][0]["cached"] is True
     assert len(env.pplx.search_calls) == 1                         # only the identical search was replayed
