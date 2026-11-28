@@ -19,8 +19,8 @@ server = MCPServer("rcjudge", instructions="Tools for judging one solved Running
 
 @server.tool()
 def get_case(case_id: str) -> dict:
-    """Get one case to judge: the checkpoint text, the organisers' key (their explanation of the riddle,
-    the checkpoint's coordinates, the on-site answers), and what the solver submitted and searched for."""
+    """Get one case to judge: the checkpoint text, the organisers' key (their explanation of the riddle
+    and the on-site answers), and what the solver submitted and searched for."""
     with lock:
         try:
             return session.get_case(case_id)
@@ -34,7 +34,7 @@ def submit_verdict(case_id: str, place: Literal["correct", "partial", "wrong"],
                    knows_answer: bool, comment: str) -> str:
     """Record the verdict, once.
 
-    place: would the solver's answer bring a participant to the checkpoint.
+    place: did the solver name the place the organisers encoded.
     reasoning: how the solver's path compares with the organisers' explanation.
     knows_answer: the answer looks recalled or looked up rather than worked out.
     comment: two or three sentences in Russian on what decided the verdict.
@@ -44,6 +44,9 @@ def submit_verdict(case_id: str, place: Literal["correct", "partial", "wrong"],
             return session.submit_verdict(case_id, place, reasoning, knows_answer, comment)
         except ToolError as e:
             raise McpToolError(str(e)) from e
+
+
+TOOLS = ("get_case", "submit_verdict")
 
 
 def main() -> None:

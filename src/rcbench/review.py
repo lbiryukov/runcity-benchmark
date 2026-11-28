@@ -22,11 +22,13 @@ def build(results: Path, task_files: list[Path]) -> str:
             out += [f"## {task.id}", "", "**Текст КП:**", "", *[f"> {line}" for line in task.description.splitlines()], "",
                     f"**Вопрос на месте:** {task.question}", "",
                     "**Ключ организаторов:**", "", *[f"> {line}" for line in task.explanation.splitlines()], "",
-                    f"Ответ на месте: {'; '.join(task.answers)}. Координаты КП: {task.lat}, {task.lon}.", ""]
+                    f"Ответ на месте: {'; '.join(task.answers)}. Координаты КП: {task.lat}, {task.lon}.", "",
+                    (f"На игре КП засчитан {task.human_taken} командам из {task.human_teams} ({task.human_rate:.0%})."
+                     if task.human_teams else "Статистики команд по этому КП нет."), ""]
         ans, v = r.get("answer"), r.get("verdict")
         out += [f"### {r['mode']} — модель {r['model']}", ""]
         if not ans:
-            out += [f"Ответа нет (статус {r['status']}).", ""]
+            out += [f"Ответа нет (статус {r['status']}{': ' + r['error'] if r.get('error') else ''}).", ""]
             continue
         queries = [q for c in r["transcript"] if c["tool"] == "web_search" and not c["error"] for q in c["input"]["queries"]]
         pages = [u for c in r["transcript"] if c["tool"] == "read_pages" and not c["error"] for u in c["input"]["urls"]]
@@ -40,6 +42,8 @@ def build(results: Path, task_files: list[Path]) -> str:
                     f"знает ответ: {'да' if v['knows_answer'] else 'нет'}", "", f"> {v['comment']}", ""]
         else:
             out += ["**Судья:** вердикта нет.", ""]
+        if ans.get("onsite_answer"):
+            out += [f"**Ответ решателя на вопрос на месте:** {ans['onsite_answer']}", ""]
         if r.get("flags"):
             out += ["**Флаги:** " + "; ".join(r["flags"]), ""]
         out += ["**Моя оценка:** ", ""]

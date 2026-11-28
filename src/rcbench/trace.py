@@ -82,7 +82,7 @@ def collect(run_dir: Path, ids: list[str], root: Path, started_at: float, model_
             dst.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(src, dst)
             seen = describe(dst)
-            info[role] = {"transcript": str(dst.relative_to(run_dir)), **seen}
+            info[role] = {"transcript": str(dst.relative_to(run_dir)), "prompt": first_prompt(dst), **seen}
             for tool in seen["tools"]:
                 if tool not in ALLOWED[role]:
                     info["flags"].append(f"{role} called a tool outside the benchmark: {tool}")

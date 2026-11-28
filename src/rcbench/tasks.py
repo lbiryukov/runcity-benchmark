@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import json
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, fields
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
@@ -23,13 +23,20 @@ class Task:
     lat: float
     lon: float
     image_urls: list[str] = field(default_factory=list)
-    has_video: bool = False
+    media: list[str] = field(default_factory=list)   # what the riddle needs besides its text, see filters.detect_media
+    duplicate_of: str = ""  # id of an earlier task with the same riddle or the same solution
     routes: list[str] = field(default_factory=list)  # categories that include this checkpoint
+    human_taken: int | None = None   # teams credited with this checkpoint, from the site's statistics page
+    human_teams: int | None = None   # teams that had it on their route
 
     def snapshot_as_of(self, margin_days: int = 1) -> datetime:
         """Cutoff for the web the agent may see: midnight UTC `margin_days` before the game."""
         day = date.fromisoformat(self.event_date) - timedelta(days=margin_days)
         return datetime(day.year, day.month, day.day, tzinfo=timezone.utc)
+
+    @property
+    def human_rate(self) -> float | None:
+        return self.human_taken / self.human_teams if self.human_teams else None
 
 
 def save_tasks(tasks: list[Task], path: Path) -> None:
@@ -40,29 +47,17 @@ def save_tasks(tasks: list[Task], path: Path) -> None:
 
 
 def load_tasks(path: Path) -> list[Task]:
+    from .filters import detect_media   # filters needs Task, so the import waits until here
+    known = {f.name for f in fields(Task)}
+    tasks = []
     with path.open(encoding="utf-8") as f:
-        return [Task(**json.loads(line)) for line in f if line.strip()]
-
-
-def select(tasks: list[Task], mode: str, margin_days: int = 1, limit: int | None = None,
-           with_images: bool = True) -> tuple[list[Task], dict[str, int]]:
-    """Tasks a run can use, and how many were left out and why.
-
-    Only riddles (the place is encoded). Video riddles are left out because no agent here can
-    watch them; in snapshot mode so are games older than the 365-day window.
-    """
-    skipped = {"video": 0, "photo": 0, "older_than_365_days": 0}
-    picked = []
-    now = datetime.now(timezone.utc)
-    for t in tasks:
-        if t.kind != "riddle":
-            continue
-        if t.has_video:
-            skipped["video"] += 1
-        elif t.image_urls and not with_images:
-            skipped["photo"] += 1
-        elif mode == "snapshot" and now - t.snapshot_as_of(margin_days) > timedelta(days=365):
-            skipped["older_than_365_days"] += 1
-        else:
-            picked.append(t)
-    return (picked[:limit] if limit else picked), {k: v for k, v in skipped.items() if v}
+        for line in f:
+            if not line.strip():
+                continue
+            row = json.loads(line)
+            if "media" not in row:          # a file written before `media` existed
+                row["media"] = detect_media(row.get("description", ""), row.get("image_urls", []))
+                if row.get("has_video") and "video" not in row["media"]:
+                    row["media"].append("video")
+            tasks.append(Task(**{k: v for k, v in row.items() if k in known}))
+    return tasks

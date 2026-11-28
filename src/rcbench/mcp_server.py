@@ -32,7 +32,8 @@ def call(tool: str, task_id: str, **args):
 @server.tool()
 def get_task(task_id: str) -> dict:
     """Get the riddle for a task id: the checkpoint text given to participants, the on-site question,
-    what the web tools can see in this run, and how many web calls are allowed."""
+    what the web tools can see in this run, and how many web calls (searches and page reads together)
+    are allowed."""
     return call("get_task", task_id)
 
 
@@ -51,16 +52,23 @@ def read_pages(task_id: str, urls: list[str]) -> list[dict]:
 
 
 @server.tool()
-def submit_answer(task_id: str, place: str, reasoning: str, lat: float | None = None, lon: float | None = None) -> str:
+def submit_answer(task_id: str, place: str, reasoning: str, lat: float | None = None, lon: float | None = None,
+                  onsite_answer: str = "") -> str:
     """Give the final answer, once.
 
-    place: where a participant should go, concretely enough to get there and find the described
-        object: the name of the place, the street and house or crossing, the landmark.
+    place: the place the riddle encodes, named so that it cannot be confused with another: the name
+        of the place, the street and house or crossing, the landmark.
     reasoning: how the checkpoint text leads to that place, clue by clue, including what you could
         not explain. This is judged alongside the place.
     lat, lon: coordinates of the spot in decimal degrees, if you can place it; leave both out otherwise.
+    onsite_answer: the answer to the on-site question, only if you actually know it or found it: the
+        answer alone, no explanation. Leave it out otherwise. It is not part of the score, so do not guess.
     """
-    return call("submit_answer", task_id, place=place, reasoning=reasoning, lat=lat, lon=lon)
+    return call("submit_answer", task_id, place=place, reasoning=reasoning, lat=lat, lon=lon,
+                onsite_answer=onsite_answer)
+
+
+TOOLS = ("get_task", "web_search", "read_pages", "submit_answer")
 
 
 def main() -> None:

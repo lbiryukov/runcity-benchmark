@@ -13,19 +13,20 @@ from pathlib import Path
 import requests
 from bs4 import BeautifulSoup, Tag
 
+from .filters import detect_media, mark_duplicates
 from .tasks import Task
 
 BASE = "https://www.runcity.org/ru/events"
-USER_AGENT = "rcbench/0.1 (research benchmark)"
+USER_AGENT = "rcbench/0.2 (research benchmark)"
 MONTHS = {m: i + 1 for i, m in enumerate(
     "января февраля марта апреля мая июня июля августа сентября октября ноября декабря".split())}
 
 
-def fetch(url: str, raw_dir: Path, delay: float = 1.0) -> str:
-    """GET with an on-disk copy, so a re-run does not hit the site again."""
+def fetch(url: str, raw_dir: Path, delay: float = 1.0, refresh: bool = False) -> str:
+    """GET with an on-disk copy, so a re-run does not hit the site again (`refresh` downloads anew)."""
     raw_dir.mkdir(parents=True, exist_ok=True)
     cached = raw_dir / (re.sub(r"[^a-z0-9]+", "_", url.split("//", 1)[1].lower()).strip("_") + ".html")
-    if cached.exists():
+    if cached.exists() and not refresh:
         return cached.read_text(encoding="utf-8")
     for attempt in range(6):  # the site drops connections now and then
         try:
@@ -108,24 +109,45 @@ def parse_route(html: str, event: str, event_title: str, event_date: str, route:
             explanation=explanation,
             lat=float(lat["title"]), lon=float(lon["title"]),
             image_urls=images,
-            has_video=bool(re.search(r"youtu\.?be|видео", description, re.I)),
+            media=detect_media(description, images),
             routes=[route],
         ))
     return tasks
 
 
-def scrape_event(slug: str, raw_dir: Path) -> list[Task]:
-    """All checkpoints of a game, merged across its categories."""
-    title, event_date = parse_event(fetch(f"{BASE}/{slug}/", raw_dir), slug)
-    categories = parse_categories(fetch(f"{BASE}/{slug}/routes/", raw_dir), slug)
+def parse_stats(html: str) -> dict[str, tuple[int, int]]:
+    """The game's statistics page: checkpoint number -> (teams credited, teams that had it), column "Все"."""
+    stats: dict[str, tuple[int, int]] = {}
+    for row in BeautifulSoup(html, "html.parser").select("table.team-list tr"):
+        cells = row.find_all("td")
+        link = cells[0].find("a", href=True) if cells else None
+        cp = re.search(r"cp(\w+)/?$", link["href"]) if link else None
+        total = re.search(r"(\d+)\s*/\s*(\d+)", cells[1].get_text(" ")) if len(cells) > 1 else None
+        if cp and total:
+            stats[cp.group(1)] = (int(total.group(1)), int(total.group(2)))
+    return stats
+
+
+def scrape_event(slug: str, raw_dir: Path, known: list[Task] = (), refresh: bool = False) -> list[Task]:
+    """All checkpoints of a game, merged across its categories, with team statistics and duplicates marked.
+
+    `known` are tasks of games scraped earlier: a riddle repeated from one of them is marked as a duplicate.
+    """
+    title, event_date = parse_event(fetch(f"{BASE}/{slug}/", raw_dir, refresh=refresh), slug)
+    categories = parse_categories(fetch(f"{BASE}/{slug}/routes/", raw_dir, refresh=refresh), slug)
     if not categories:
         raise ValueError(f"{slug}: no route categories found (routes are published after the game)")
     merged: dict[str, Task] = {}
     for cat in categories:
-        html = fetch(f"{BASE}/{slug}/routes/{cat}/", raw_dir)
+        html = fetch(f"{BASE}/{slug}/routes/{cat}/", raw_dir, refresh=refresh)
         for task in parse_route(html, slug, title, event_date, cat):
             if task.id in merged:
                 merged[task.id].routes.append(cat)
             else:
                 merged[task.id] = task
-    return sorted(merged.values(), key=lambda t: t.cp)
+    stats = parse_stats(fetch(f"{BASE}/{slug}/routes/cp_stats/", raw_dir, refresh=refresh))
+    for task in merged.values():
+        task.human_taken, task.human_teams = stats.get(task.cp, (None, None))
+    tasks = sorted(merged.values(), key=lambda t: t.cp)
+    mark_duplicates(tasks, known)
+    return tasks
