@@ -1,1 +1,2 @@
 {"at": "2026-11-28T20:48:08+00:00", "observed_at": "2026-11-28T20:47:52.273129Z", "label": "start", "five_hour": {"utilization": 0.42, "resets_at": 1795914000}, "seven_day": {"utilization": 0.24, "resets_at": 1796464800}}
+{"at": "2026-11-28T20:54:51+00:00", "observed_at": "2026-11-28T20:53:47.079662Z", "label": "end", "five_hour": {"utilization": 0.48, "resets_at": 1795914000}, "seven_day": {"utilization": 0.25, "resets_at": 1796464800}}
