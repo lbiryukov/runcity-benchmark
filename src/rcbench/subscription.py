@@ -14,10 +14,12 @@ orchestrator only ever handles ids.
 from __future__ import annotations
 
 import json
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 
 from . import grade as G
+from . import trace
 from .tasks import Task, load_tasks, select
 from .timemachine import Quota, QuotaExceeded, TimeMachine
 
@@ -46,7 +48,8 @@ def start_run(home: Path, task_files: list[Path], model: str, arms: tuple[str, .
     picked, skipped = select(tasks, strictest, margin_days, limit, with_images=False)
     run_dir = Path("runs") / f"{datetime.now(timezone.utc):%Y%m%d-%H%M%S}-sub-{model}"
     (home / run_dir).mkdir(parents=True, exist_ok=True)
-    run = {"run_dir": str(run_dir), "model": model, "arms": list(arms), "margin_days": margin_days, "quota": quota,
+    run = {"run_dir": str(run_dir), "started_at": time.time(), "model": model, "arms": list(arms),
+           "margin_days": margin_days, "quota": quota,
            "max_searches": max_searches, "max_reads": max_reads,
            "task_files": [str(Path(f).resolve()) for f in task_files], "task_ids": [t.id for t in picked],
            "solver_ids": [f"{arm}/{t.id}" for arm in arms for t in picked], "skipped": skipped}
@@ -96,7 +99,8 @@ class Session:
         path = self._path(run, "calls", solver_id)
         path.parent.mkdir(parents=True, exist_ok=True)
         with path.open("a", encoding="utf-8") as f:
-            f.write(json.dumps({"tool": tool, "input": args, "output": output, "error": error}, ensure_ascii=False) + "\n")
+            f.write(json.dumps({"at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "tool": tool,
+                                "input": args, "output": output, "error": error}, ensure_ascii=False) + "\n")
 
     # --- solver tools ----------------------------------------------------------------------
 
@@ -200,10 +204,17 @@ def status(home: Path) -> dict[str, list[str]]:
             "to_judge": [i for i in answered if not session.stored(run, "verdicts", i)]}
 
 
-def finish_run(home: Path) -> tuple[Path, list[dict]]:
-    """Collect the run from what the tools recorded; the subagents' own reports are not used."""
+def finish_run(home: Path, transcripts_root: Path | None = None) -> tuple[Path, list[dict]]:
+    """Collect the run from what the tools recorded; the subagents' own reports are not used.
+
+    The session transcripts of the solvers and judges are copied into the run, and any call to a
+    tool outside the benchmark's own turns into a flag on that id.
+    """
     session = Session(home)
     run = session.run()
+    run_dir = home / run["run_dir"]
+    traces = trace.collect(run_dir, run["solver_ids"], transcripts_root or Path.home() / ".claude" / "projects",
+                           run.get("started_at", 0.0), run["model"])
     rows = []
     for solver_id in run["solver_ids"]:
         arm, task = session.task(run, solver_id)
@@ -215,11 +226,12 @@ def finish_run(home: Path) -> tuple[Path, list[dict]]:
                "snapshot": task.snapshot_as_of(run["margin_days"]).date().isoformat() if arm == "snapshot" else None,
                "answer": answer, "verdict": verdict,
                "status": ("judged" if verdict else "answered") if answer else ("no_answer" if calls else "not_started"),
-               "searches": ok("web_search"), "reads": ok("read_pages"), "transcript": calls}
+               "searches": ok("web_search"), "reads": ok("read_pages"), "transcript": calls,
+               "trace": {role: traces[solver_id][role] for role in ("solver", "judge")}}
         row.update(G.grade(row, task))
-        row["flags"] = G.audit(row, task)
+        row["flags"] = G.audit(row, task) + traces[solver_id]["flags"]
         rows.append(row)
-    out = home / run["run_dir"] / "results.jsonl"
+    out = run_dir / "results.jsonl"
     with out.open("w", encoding="utf-8") as f:
         for row in rows:
             f.write(json.dumps(row, ensure_ascii=False) + "\n")

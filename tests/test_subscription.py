@@ -137,7 +137,7 @@ def test_status_and_results(home):
     s.submit_verdict(S, "correct", "matches", False, "к")
     assert status(home)["to_judge"] == []
 
-    path, rows = finish_run(home)
+    path, rows = finish_run(home, home / "no-transcripts")
     by_id = {r["solver_id"]: r for r in rows}
     assert by_id[C]["status"] == "judged" and by_id[C]["mode"] == "closed" and by_id[C]["distance_m"] is None
     assert by_id[S]["verdict"]["place"] == "correct" and by_id[S]["distance_m"] < 20 and by_id[S]["task_id"] == "x2026/cp700"
@@ -184,3 +184,40 @@ def test_the_two_servers_over_stdio(home):
     assert names == ["get_case", "submit_verdict"]
     assert "СЕКРЕТНАЯ ОТГАДКА" in case.content[0].text
     assert bad.is_error and verdict.content[0].text == "recorded"
+
+
+def write_transcript(root, agent_id, prompt, model, tools):
+    path = root / "proj" / "sess" / "subagents" / f"agent-{agent_id}.jsonl"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    lines = [{"type": "user", "message": {"role": "user", "content": prompt}}]
+    for tool in tools:
+        lines.append({"type": "assistant", "message": {"role": "assistant", "model": model, "content": [
+            {"type": "thinking", "thinking": ""}, {"type": "tool_use", "name": tool, "input": {}}]}})
+    path.write_text("\n".join(json.dumps(x) for x in lines) + "\n{broken", encoding="utf-8")
+
+
+def test_transcripts_are_kept_and_foreign_tools_are_flagged(home, tmp_path):
+    root = tmp_path / "claude-projects"
+    write_transcript(root, "old", f"Task id: {C}", "claude-sonnet-5-5", ["Bash"])       # before the run: ignored
+    open_run(home)
+    s = Session(home)
+    answer(s, C)
+    answer(s, S)
+    s.submit_verdict(C, "correct", "matches", False, "к")
+    write_transcript(root, "a1", f"Task id: {C}", "claude-sonnet-5-5", ["mcp__rcbench__get_task", "mcp__rcbench__submit_answer"])
+    write_transcript(root, "a2", f"Case id: {C}", "claude-opus-5-5", ["mcp__rcjudge__get_case", "mcp__rcjudge__submit_verdict"])
+    write_transcript(root, "a3", f"Task id: {S}", "claude-haiku-5-5", ["mcp__rcbench__get_task", "Bash", "SubagentHandback"])
+    import os, time
+    past = time.time() - 3600
+    os.utime(root / "proj" / "sess" / "subagents" / "agent-old.jsonl", (past, past))
+
+    path, rows = finish_run(home, root)
+    by_id = {r["solver_id"]: r for r in rows}
+    clean, dirty = by_id[C], by_id[S]
+    assert clean["flags"] == [] and clean["trace"]["solver"]["models"] == ["claude-sonnet-5-5"]
+    assert clean["trace"]["judge"]["tools"] == ["mcp__rcjudge__get_case", "mcp__rcjudge__submit_verdict"]
+    kept = path.parent / clean["trace"]["solver"]["transcript"]
+    assert kept.exists() and "mcp__rcbench__submit_answer" in kept.read_text(encoding="utf-8")
+    assert dirty["flags"] == ["solver called a tool outside the benchmark: Bash",
+                              "solver ran on claude-haiku-5-5, the run is labelled sonnet"]
+    assert dirty["trace"]["judge"] is None and by_id["closed/x2026/cp703"]["trace"] == {"solver": None, "judge": None}

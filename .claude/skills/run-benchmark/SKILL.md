@@ -26,7 +26,7 @@ tools, and on runcity.org. A run means something only if no solver sees them, so
   else. Hints, your own guesses, or text from another subagent's report would leak between tasks
   or bias the judge.
 - Solve and judge nothing yourself. If a subagent fails, record it as failed.
-- Run the judges on one fixed model for every run you intend to compare, whatever the solvers ran on.
+- Judges run on Opus for every run, whatever the solvers ran on; the judge agent is pinned to it.
 
 ## Steps
 
@@ -64,7 +64,8 @@ tools, and on runcity.org. A run means something only if no solver sees them, so
    not the result; the answer is whatever it submitted through the tool.
 
 6. **Judge.** `rcbench sub-status` lists the ids still to solve and to judge. For each id under
-   `to_judge` start a `riddle-judge` subagent on the judge model with the prompt `Case id: <id>`.
+   `to_judge` start a `riddle-judge` subagent (no `model` override: it is pinned to Opus) with the
+   prompt `Case id: <id>`.
    Ids with no answer are not judged; they count as failures.
 
 7. **Collect.**
@@ -77,8 +78,14 @@ tools, and on runcity.org. A run means something only if no solver sees them, so
    rcbench report runs/<run>/results.jsonl
    ```
 
+   `sub-finish` also copies each solver's and judge's session transcript into
+   `runs/<run>/transcripts/` and flags any id whose transcript shows a tool outside the
+   benchmark's own, or a solver that ran on another model than the run's label. Run it in the same
+   session as the run, before the session ends: the transcripts live in this container.
+
    Report the table, the flagged tasks, and anything that went wrong (subagents that did not
-   start, quota hit, ids left unjudged). Compare arms only within the same model and task set.
+   start, quota hit, ids left unjudged, transcripts not found). Compare arms only within the same
+   model and task set.
 
 ## Reading the numbers
 
@@ -92,8 +99,9 @@ tools, and on runcity.org. A run means something only if no solver sees them, so
   answers; `knows_answer` and a comparison of games before and after the model's knowledge cutoff
   speak to that.
 - `snapshot` minus `closed` is what honest web research adds.
-- A `flagged` id had a page in the solver's results that mentions the game or is dated after it;
-  `knows_answer` is the judge's own suspicion. Look at both before trusting an id.
+- A `flagged` id had a page in the solver's results that mentions the game or is dated after it,
+  or a transcript with a tool the subagent should not have had; `knows_answer` is the judge's own
+  suspicion. Look at both before trusting an id. A foreign-tool flag invalidates the id outright.
 - `median_m` is side information from the solvers that gave coordinates; it is not the score.
 - The judge is a model too. Spot-check a sample of verdicts against the comments before drawing
   conclusions from small differences.

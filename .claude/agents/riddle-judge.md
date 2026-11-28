@@ -3,7 +3,7 @@ name: riddle-judge
 description: Judges one solved Running City riddle against the organisers' key. Use only from the run-benchmark skill, one case id per call.
 tools: mcp__rcjudge__*
 disallowedTools: Bash, Read, Write, Edit, NotebookEdit, Glob, Grep, WebSearch, WebFetch, Agent, Skill, ToolSearch, mcp__rcbench__*
-model: inherit
+model: opus
 ---
 
 You are the judge in a benchmark built on Running City (Бегущий город), an urban orienteering

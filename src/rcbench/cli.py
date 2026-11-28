@@ -92,7 +92,10 @@ def cmd_sub_status(a: argparse.Namespace) -> None:
 
 def cmd_sub_finish(a: argparse.Namespace) -> None:
     from .subscription import finish_run
-    path, rows = finish_run(a.home)
+    path, rows = finish_run(a.home, a.transcripts)
+    missing = [r["solver_id"] for r in rows if r["status"] != "not_started" and not r["trace"]["solver"]]
+    if missing:
+        print(f"no session transcript found for {len(missing)} solver(s): {', '.join(missing)}")
     for r in rows:
         v = r["verdict"]
         verdict = f"place {v['place']}, reasoning {v['reasoning']}" + (", knows answer" if v["knows_answer"] else "") if v else "-"
@@ -152,6 +155,9 @@ def main() -> None:
                              ("sub-finish", cmd_sub_finish, "collect the open run into results.jsonl")):
         sp = sub.add_parser(name, help=f"subscription mode: {text}")
         sp.add_argument("--home", type=Path, default=Path.cwd())
+        if name == "sub-finish":
+            sp.add_argument("--transcripts", type=Path,
+                            help="where Claude Code keeps subagent transcripts (default: ~/.claude/projects)")
         sp.set_defaults(func=func)
 
     cp = sub.add_parser("check-perplexity", help="make one ordinary search to see that the Perplexity key works")
