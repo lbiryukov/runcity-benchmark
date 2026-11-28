@@ -63,7 +63,7 @@ def test_nudge_once_then_no_answer():
     claude = FakeClaude([("end_turn", [NS(type="text", text="думаю")]), ("end_turn", [NS(type="text", text="не знаю")])])
     r = run_task(TASK, "m", "closed", None, client=claude)
     assert r["status"] == "no_answer" and len(claude.requests) == 2
-    assert claude.requests[1]["messages"][-1]["content"] == "Call submit_answer with your best guess."
+    assert "submit_answer" in claude.requests[1]["messages"][-1]["content"]
     assert G.grade(r, TASK) == {"canary": None}
 
 
@@ -101,7 +101,8 @@ def test_the_dated_arm_reads_only_pages_its_own_searches_returned():
     tm = FakeTM(published_before=day)
     r = run_task(TASK, "m", "dated", tm, client=claude)
     assert tm.read_only == {"https://example.org"} and r["snapshot"] == day.isoformat()
-    assert f"published before {day.isoformat()}" in claude.requests[0]["messages"][0]["content"][0]["text"]
+    first = claude.requests[0]["messages"][0]["content"][0]["text"]
+    assert f"опубликованные раньше {day.isoformat()}" in first and "Город: Икс." in first
 
 
 def test_conversation_file_holds_every_prompt(tmp_path):

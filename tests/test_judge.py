@@ -57,21 +57,44 @@ def test_a_judge_outage_leaves_the_task_ungraded_not_wrong():
 def test_the_subagent_judge_works_under_the_same_rubric():
     agent = (Path(__file__).parents[1] / ".claude" / "agents" / "riddle-judge.md").read_text(encoding="utf-8")
     assert RUBRIC in agent
-    assert "coordinates" not in agent and "distance" not in agent
+    assert "координат" not in agent and "расстоян" not in agent
 
 
 def test_an_answer_that_gives_the_riddle_back_is_wrong():
     """The rules the rubric was tightened for. `correct` needs an identified place; a description of the place,
     or the riddle's words turned into a name with no real spot behind it, is an unsolved riddle, not a near miss."""
-    for rule in ("commits to one specific place", "An answer that gives the riddle back is no place at all",
-                 "a description of what the place should be like instead of the place",
-                 "its words rearranged, rephrased, translated", "the place was not established",
-                 "ties it to a real spot", "give the lower\none"):
+    for rule in ("остановился на одном конкретном месте", "Ответ, который возвращает загадку обратно, — это никакое место",
+                 "описание того, каким должно быть место, вместо самого места",
+                 "его слова переставлены, переформулированы, переведены", "что место не установлено",
+                 "привязал\nего к реальной точке", "ставь нижний"):
         assert rule in RUBRIC
-    back = RUBRIC[RUBRIC.index("An answer that gives the riddle back"):RUBRIC.index("A name that follows")]
-    assert "it is `wrong` however closely its\nwords agree with the key" in back
+    back = RUBRIC[RUBRIC.index("Ответ, который возвращает загадку обратно"):RUBRIC.index("Название, которое следует")]
+    assert "он `wrong`, как бы близко его\nслова ни совпадали с ключом" in back
     partial = RUBRIC[RUBRIC.index("- `partial`"):RUBRIC.index("- `wrong`")]
-    assert "found a real place" in partial and "not established" not in partial and "description" not in partial
+    assert "нашёл реальное место" in partial and "не установлено" not in partial and "описание" not in partial
+
+
+def test_the_judge_weighs_the_answer_by_the_city_of_the_game():
+    case = build_case("r/snapshot/x2026/cp700", TASK, ANSWER, True, [])
+    assert case["city"] == "Икс" and case["game"] == "Бегущий Город Икс 2026"
+    city = RUBRIC[RUBRIC.index("Игра проходит в городе"):RUBRIC.index("- `correct`")]
+    for rule in ("поле `city`", "Оценивай ответ с учётом города", "Место в другом городе, пусть и с тем же названием, — `wrong`",
+                 "несколько мест с таким названием"):
+        assert rule in city
+
+
+def test_instructions_for_the_agents_are_in_russian():
+    from rcbench import guard
+    from rcbench.agent import SYSTEM
+    from rcbench.judge import API_SYSTEM
+    agents = Path(__file__).parents[1] / ".claude" / "agents"
+    texts = [(agents / f"{n}.md").read_text(encoding="utf-8").split("---\n", 2)[2]
+             for n in ("riddle-solver", "riddle-solver-offline", "riddle-judge")] + [SYSTEM, API_SYSTEM, RUBRIC, guard.PROMPT]
+    for text in texts:
+        letters = [c for c in text if c.isalpha()]
+        assert sum("а" <= c.lower() <= "я" or c in "ёЁ" for c in letters) / len(letters) > 0.85   # the rest: field names
+    for text in texts[:2] + [SYSTEM]:
+        assert "город" in text and "в другом городе" in text
 
 
 def test_the_two_solver_agents_differ_only_in_their_tools():
@@ -82,5 +105,5 @@ def test_the_two_solver_agents_differ_only_in_their_tools():
     assert "tools: mcp__rcbench__get_task, mcp__rcbench__submit_answer\n" in offline[0]
     for head in (web[0], offline[0]):
         assert "effort: xhigh\n" in head and "mcp__rcjudge__*" in head
-    assert "lat" not in web[1].split() and "coordinates" not in web[1]
-    assert "is scored as unsolved" in web[1]
+    assert "координат" not in web[1] and "оценивается как нерешённая загадка" in web[1]
+    assert "поле `city`" in web[1]                                 # the solver is pointed at the city of the game

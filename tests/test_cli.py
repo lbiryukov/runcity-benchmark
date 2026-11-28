@@ -48,7 +48,7 @@ def test_a_run_records_what_produced_it(env):
     assert manifest["status"] == "completed" and manifest["code"]["git_commit"]
     assert manifest["config"]["model"] == "m" and manifest["config"]["max_requests"] == 100
     assert manifest["config"]["judge_model"] == "claude-opus-5-5" and manifest["config"]["effort"] == "low"
-    assert "Running City" in manifest["prompts"]["system"] and manifest["prompts"]["judge_system"]
+    assert "Бегущий город" in manifest["prompts"]["system"] and manifest["prompts"]["judge_system"]
     assert manifest["environment"]["packages"]["anthropic"]
     assert list(manifest["tasks"]["files"].values())[0] == M.sha256_file(env.tasks_file)
     assert manifest["tasks"]["selected"] == ["x2026/cp700", "x2026/cp701"]
@@ -147,6 +147,31 @@ def test_dated_mode_searches_by_publication_date_at_the_default_effort(env):
     assert (row["mode"], row["effort"], row["searches"]) == ("dated", "xhigh", 1)
     assert M.read(env.run_dir())["config"]["effort"] == "xhigh"
     assert not (env.tmp / "data" / "quota.json").exists()                  # no Time Machine request was counted
+
+
+def test_the_leak_check_runs_in_api_mode_and_can_be_switched_off(env):
+    claude = RoutedClaude()
+    env.use(claude)
+    assert env.run(env.tasks_file, "--model", "m", "--limit", "1") == 0
+    manifest = M.read(env.run_dir())
+    assert manifest["config"]["guard"] == "model" and manifest["config"]["guard_model"] == "claude-haiku-5-5"
+    assert "Ты — фильтр" in manifest["prompts"]["guard"]["prompt"]
+    step = env.rows()[0]["transcript"][0]
+    assert claude.guard_calls == 1 and step["guard"]["checked"] == 2 and step["guard"]["withheld"] == []
+    assert len(step["results"]) == 2                                       # what was shown after the date and deny checks
+
+    import shutil, time
+    shutil.rmtree(env.tmp / "data" / "cache"); time.sleep(1.1)
+    claude = RoutedClaude()
+    env.use(claude)
+    assert env.run(env.tasks_file, "--model", "m", "--limit", "1", "--guard", "off") == 0
+    assert claude.guard_calls == 0
+    newest = sorted((env.tmp / "runs").iterdir())[-1]
+    assert "guard" not in M.read(newest)["prompts"] and "guard" not in json.loads((newest / "results.jsonl").read_text())["transcript"][0]
+    time.sleep(1.1)
+    claude = RoutedClaude()
+    env.use(claude)
+    assert env.run(env.tasks_file, "--model", "m", "--limit", "1", "--mode", "closed") == 0 and claude.guard_calls == 0
 
 
 def test_a_margin_below_one_day_is_refused_on_the_command_line(env, monkeypatch, capsys):

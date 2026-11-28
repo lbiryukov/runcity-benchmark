@@ -227,7 +227,7 @@ class TimeMachine:
     def search(self, queries: list[str], max_results: int = 10) -> list[dict]:
         queries = [q.strip() for q in queries if q.strip()][:MAX_QUERIES]
         if not queries:
-            raise ValueError("search needs at least one query")
+            raise ValueError("поиску нужен хотя бы один запрос")      # shown to the solver
         domain_filter = [f"-{d}" for d in self.deny]
         self.last_dropped = 0
         dated = {}

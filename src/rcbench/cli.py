@@ -20,7 +20,7 @@ from .timemachine import MAX_AGE, Quota, QuotaExceeded, TimeMachine
 EXIT_PAUSED = 75          # EX_TEMPFAIL: the run stopped early and can be resumed
 # Everything that can change a result. Stored in run.json and restored from it on --resume.
 CONFIG_KEYS = ("tasks", "model", "mode", "effort", "limit", "margin_days", "model_cutoff", "max_requests",
-               "max_turns", "judge_model", "with_images", "allow_old_games", "no_cache", "data")
+               "max_turns", "judge_model", "with_images", "allow_old_games", "no_cache", "data", "guard", "guard_model")
 
 
 def _margin(text: str) -> int:
@@ -73,6 +73,7 @@ def _conversation_done(path: Path) -> bool:
 def cmd_run(a: argparse.Namespace) -> None:
     import anthropic
 
+    from . import guard as guard_
     from .agent import SYSTEM, run_task, tools_for
     from .judge import API_SYSTEM, VERDICT_SCHEMA, judge
 
@@ -80,6 +81,7 @@ def cmd_run(a: argparse.Namespace) -> None:
     if resuming:
         run_dir = a.resume
         manifest = M.read(run_dir)
+        a.guard, a.guard_model = "off", None            # a run from before the leak check goes on without it
         for key, value in manifest["config"].items():   # the run's own settings, not today's command line
             setattr(a, key, value)
         a.tasks, a.data = [Path(p) for p in a.tasks], Path(a.data)
@@ -92,6 +94,9 @@ def cmd_run(a: argparse.Namespace) -> None:
     code = M.code_version()
     files = {str(p.resolve()): M.sha256_file(p) for p in a.tasks}
     prompts = {"system": SYSTEM, "tools": tools_for(a.mode), "judge_system": API_SYSTEM, "judge_schema": VERDICT_SCHEMA}
+    guarded = a.guard != "off" and a.mode in guard_.GUARDED_ARMS
+    if guarded:
+        prompts["guard"] = {"prompt": guard_.PROMPT, "version": guard_.VERSION}
 
     if resuming:
         changed = [what for what, then, today in (("code", manifest["code"]["git_commit"], code["git_commit"]),
@@ -124,6 +129,7 @@ def cmd_run(a: argparse.Namespace) -> None:
     quota = Quota(a.data / "quota.json", a.quota)
     cutoff = date.fromisoformat(a.model_cutoff) if a.model_cutoff else None
     client = anthropic.Anthropic(max_retries=4)
+    checker = guard_.ApiClaude(client, a.guard_model) if guarded and a.guard == "model" else None
     print(f"{len(tasks)} tasks, model {a.model}, mode {a.mode}, judge {a.judge_model or 'off'}, "
           f"up to {a.max_requests} web requests per task -> {run_dir}"
           + (f" (resuming, {len(done)} tasks have a result)" if resuming else ""))
@@ -163,8 +169,13 @@ def cmd_run(a: argparse.Namespace) -> None:
                     tm = None if a.mode == "closed" else TimeMachine(snapshot, a.data / "cache", quota,
                                                                     use_cache=not a.no_cache, published_before=before,
                                                                     game_date=game)
+                    screen = None
+                    if guarded:      # pages that give the game away are taken out before the agent sees them
+                        def screen(tool, output, task=task):
+                            return guard_.screen(task, tool, output, a.guard, a.data / "cache", checker)
                     result = run_task(task, a.model, a.mode, tm, client=client, effort=a.effort,
-                                      max_requests=a.max_requests, max_turns=a.max_turns, state_path=state_path)
+                                      max_requests=a.max_requests, max_turns=a.max_turns, state_path=state_path,
+                                      screen=screen)
                 result.update(G.grade(result, task))
                 if a.judge_model and result.get("answer") and result["status"] not in G.NOT_SCORED:
                     result["verdict"] = judge(task, result, a.judge_model, client=client,
@@ -248,7 +259,7 @@ def cmd_sub_start(a: argparse.Namespace) -> None:
     arms = ["closed"] if a.offline else a.arms
     try:
         run = start_run(a.home, a.tasks, a.model, tuple(arms), a.limit, a.margin_days, a.quota, a.max_requests,
-                        a.with_images, a.allow_old_games, a.effort)
+                        a.with_images, a.allow_old_games, a.effort, a.guard, a.guard_model)
     except (ValueError, PauseRun) as e:
         raise SystemExit(f"run not started: {e}")
     for note in run["notes"]:
@@ -265,6 +276,9 @@ def cmd_sub_start(a: argparse.Namespace) -> None:
     if "snapshot" in run["arms"]:
         quota = Quota(a.home / "data" / "quota.json", a.quota)
         print(f"Time Machine requests left: search {quota.remaining('search')}, context {quota.remaining('context')}")
+    if set(run["arms"]) & {"snapshot", "dated"}:
+        print("Leak check: " + {"off": "off", "rules": "rules only (pages that name the game are withheld)",
+                                "model": f"rules and the checking model {run['guard_model']}, on the subscription"}[run["guard"]])
     print(f"Start every solver with model {a.model} and effort {run['effort']}; the agent type is given with each id.")
     _print_ids("to_solve", run["solver_ids"])
 
@@ -417,6 +431,10 @@ def main() -> None:
     r.add_argument("--max-turns", type=int, help="model turns per task (default: --max-requests + 20)")
     r.add_argument("--judge-model", default="claude-opus-5-5", help="model that compares the answer with the published solution")
     r.add_argument("--no-judge", action="store_true", help="skip the judge; such runs have answers but no score")
+    r.add_argument("--guard", choices=["off", "rules", "model"], default="model",
+                   help="snapshot and dated modes: keep pages that give the game away from the agent. rules: pages "
+                        "that name the game; model: also ask a checking model about every other page")
+    r.add_argument("--guard-model", default="claude-haiku-5-5", help="the checking model for --guard model")
     r.add_argument("--with-images", action="store_true", help="also run riddles that need a picture (sent to the model by URL)")
     r.add_argument("--allow-old-games", action="store_true",
                    help="closed and live modes only: run games older than the 365-day snapshot window")
@@ -446,6 +464,11 @@ def main() -> None:
                     help="what web the solvers get; every riddle is solved once per arm. closed: none; dated: ordinary "
                          "search limited to pages published before the game (no Time Machine); snapshot: Time Machine, "
                          "the day before the game; live: the current web")
+    ss.add_argument("--guard", choices=["off", "rules", "model"], default="model",
+                    help="snapshot and dated arms: keep pages that give the game away from the solvers. rules: pages "
+                         "that name the game; model: also ask a checking model about every other page")
+    ss.add_argument("--guard-model", default="haiku",
+                    help="the checking model for --guard model; it is called headless on this installation's login")
     ss.add_argument("--offline", action="store_true",
                     help="no web at all: the same as --arms closed. Needs no Perplexity key and spends no quota")
     ss.add_argument("--limit", type=int, help="take only the first N riddles")

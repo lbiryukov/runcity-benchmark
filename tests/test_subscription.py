@@ -55,7 +55,8 @@ def home(tmp_path):
 
 
 def open_run(home, model="sonnet", **kw):
-    return start_run(home, [home / "data" / "tasks" / "x2026.jsonl"], model, **kw)
+    """A run without the leak check, so that no test reaches a real model; the tests of the check ask for it."""
+    return start_run(home, [home / "data" / "tasks" / "x2026.jsonl"], model, **{"guard_mode": "off", **kw})
 
 
 def ids(run, cp=700):
@@ -81,6 +82,7 @@ def test_get_task_never_exposes_the_key(home):
     C, S = ids(open_run(home))
     got = Session(home).call("get_task", S)
     assert got["checkpoint_text"] == "загадка 700" and got["web_calls_allowed"] == 100 and got["task_id"] == S
+    assert got["city"] == "Икс" and got["game"] == "Бегущий Город Икс 2026"       # the solver is told the city
     text = json.dumps(got, ensure_ascii=False)
     assert "СЕКРЕТНАЯ" not in text and "Яма" not in text and "52.517" not in text
 
@@ -91,7 +93,7 @@ def test_the_arm_in_the_id_decides_the_web(home):
     s = Session(home, client=fake)
     assert s.call("get_task", C)["web_calls_allowed"] == 0
     for tool, args in (("web_search", {"queries": ["q"]}), ("read_pages", {"urls": ["https://example.org"]})):
-        with pytest.raises(ToolError, match="no web access"):
+        with pytest.raises(ToolError, match="нет доступа в интернет"):
             s.call(tool, C, **args)
     assert not fake.calls
     s.call("web_search", S, queries=["q"])
@@ -106,13 +108,13 @@ def test_per_task_budget_and_unknown_ids(home):
     s.call("web_search", S, queries=["a"])
     s.call("read_pages", S, urls=["https://example.org/a"])
     for tool, args in (("web_search", {"queries": ["b"]}), ("read_pages", {"urls": ["https://example.org/b"]})):
-        with pytest.raises(ToolError, match="No web calls left"):      # one budget for searches and reads together
+        with pytest.raises(ToolError, match="Веб-вызовы для этой задачи закончились"):      # one budget for searches and reads together
             s.call(tool, S, **args)
     s.call("web_search", ids(run, 703)[1], queries=["a"])                 # the budget is per id
     rid = run["run_id"]
     for bad in ("x2026/cp700", f"{rid}/snapshot/x2026/cp701", f"{rid}/live/x2026/cp700", f"{rid}/snapshot/y/cp1",
                 f"{rid}/x2026/cp700", "no-such-run/closed/x2026/cp700", "../data/closed/x2026/cp700", ""):
-        with pytest.raises(ToolError, match="unknown"):
+        with pytest.raises(ToolError, match="неизвестный номер"):
             s.call("get_task", bad)
 
 
@@ -125,29 +127,30 @@ def test_answer_needs_place_and_reasoning_and_is_recorded_once(home):
     with pytest.raises(TypeError):                                          # nobody is asked for coordinates
         answer(s, C, lat=52.0, lon=13.0)
     assert answer(s, C) == "recorded"
-    with pytest.raises(ToolError, match="already recorded"):
+    with pytest.raises(ToolError, match="уже записан"):
         answer(s, C)
 
 
 def test_judge_sees_the_key_and_the_trail_and_verdict_is_recorded_once(home):
     C, S = ids(open_run(home))
     s = Session(home, client=FakePerplexity())
-    with pytest.raises(ToolError, match="nothing to judge"):
+    with pytest.raises(ToolError, match="судить нечего"):
         s.get_case(S)
     s.call("web_search", S, queries=["мост"])
     answer(s, S)
     case = s.get_case(S)
     assert case["key"] == {"organisers_explanation": "СЕКРЕТНАЯ ОТГАДКА 700", "on_site_answers": ["Яма"]}
+    assert case["city"] == "Икс"                                            # and so is the judge
     assert case["solver_had_web"] and case["solver"]["reasoning"] == "игра слов"
     text = json.dumps(case, ensure_ascii=False)                              # the verdict cannot lean on the map:
     assert "52.51" not in text and "13.41" not in text and "distance" not in text
     assert case["solver"]["web_trail"] == [{"tool": "web_search", "input": {"queries": ["мост"]},
                                             "results": [{"title": "t", "url": "https://example.org/a"}]}]
     assert "model" not in json.dumps(case)                                  # the judge is blind to the model
-    with pytest.raises(ToolError, match="place must be one of"):
+    with pytest.raises(ToolError, match="place должно быть одним из"):
         s.submit_verdict(S, "almost", "matches", False, "к")
     assert s.submit_verdict(S, "correct", "matches", False, "верно") == "recorded"
-    with pytest.raises(ToolError, match="already recorded"):
+    with pytest.raises(ToolError, match="уже записан"):
         s.submit_verdict(S, "wrong", "none", True, "к")
 
 
@@ -202,7 +205,7 @@ def test_two_runs_open_at_once_do_not_mix(home):
     answer(s, C1, place="ответ первого прогона")
     s.call("web_search", S1, queries=["q"])
     assert s.get_case(C1)["solver"]["place"] == "ответ первого прогона"
-    with pytest.raises(ToolError, match="nothing to judge"):                # the same riddle in the other run is untouched
+    with pytest.raises(ToolError, match="судить нечего"):                # the same riddle in the other run is untouched
         s.get_case(C2)
     s.submit_verdict(C1, "wrong", "none", False, "к")
     for run, done in ((first, True), (second, False)):
@@ -237,8 +240,8 @@ def test_an_offline_run_needs_no_web_and_names_the_agent_without_web_tools(home)
     C, S = ids(run)
     assert solver_agent(C) == "riddle-solver-offline" and solver_agent(S) == "riddle-solver"
     s = Session(home, client=FakePerplexity(fail=AssertionError("the web must not be touched")))
-    assert "no web access" in s.call("get_task", C)["web"].lower() and answer(s, C) == "recorded"
-    with pytest.raises(ToolError, match="unknown id"):                       # a run without the arm has no such id
+    assert "нет доступа в интернет" in s.call("get_task", C)["web"] and answer(s, C) == "recorded"
+    with pytest.raises(ToolError, match="неизвестный номер"):                       # a run without the arm has no such id
         s.call("web_search", S, queries=["q"])
 
 
@@ -248,8 +251,8 @@ def test_the_dated_arm_searches_by_publication_date_and_spends_no_time_machine_q
     fake = FakePerplexity()
     s = Session(home, client=fake)
     cutoff = datetime.fromisoformat(DAY).date() - timedelta(days=1)
-    assert f"published before {cutoff.isoformat()}" in s.call("get_task", D)["web"]
-    with pytest.raises(ToolError, match="unknown"):
+    assert f"опубликованные раньше {cutoff.isoformat()}" in s.call("get_task", D)["web"]
+    with pytest.raises(ToolError, match="неизвестный номер"):
         s.call("get_task", f"{run['run_id']}/snapshot/x2026/cp700")
     out = s.call("read_pages", D, urls=["https://example.org/a"])           # not found by a search yet
     assert out[0]["status"] == "not_in_your_search_results" and not fake.calls
@@ -274,7 +277,7 @@ def test_wikipedia_is_read_by_address_in_the_dated_arm(home):
     D = f"{run['run_id']}/dated/x2026/cp700"
     fake = FakePerplexity()
     s = Session(home, client=fake)
-    assert "Wikipedia" in s.call("get_task", D)["web"]
+    assert "Википедия" in s.call("get_task", D)["web"]
     out = s.call("read_pages", D, urls=["https://ru.wikipedia.org/wiki/Казань", "https://example.org/blog"])
     assert {p["url"]: p["status"] for p in out} == {"https://ru.wikipedia.org/wiki/Казань": "ok",
                                                    "https://example.org/blog": "not_in_your_search_results"}
@@ -320,7 +323,7 @@ def test_the_web_ends_at_least_a_day_before_the_game(home, monkeypatch):
     path.write_text(json.dumps({**json.loads(path.read_text(encoding="utf-8")), "margin_days": 0}), encoding="utf-8")
     fake = FakePerplexity()
     s = Session(home, client=fake)
-    with pytest.raises(ToolError, match="do not submit an answer"):
+    with pytest.raises(ToolError, match="не сдавай ответ"):
         s.call("web_search", f"{rid}/dated/x2026/cp703", queries=["q"])
     assert not fake.calls and "at least 1 day before the game" in status(home)["paused"]
 
@@ -356,7 +359,7 @@ def test_the_two_servers_over_stdio(home):
     ])
     assert sorted(names) == ["get_task", "read_pages", "submit_answer", "web_search"]
     assert "загадка 700" in got.content[0].text and not got.is_error
-    assert refused.is_error and "no web access" in refused.content[0].text
+    assert refused.is_error and "нет доступа в интернет" in refused.content[0].text
     assert done.content[0].text == "recorded"
 
     names, (case, bad, verdict) = stdio("rcbench.judge_server", home, [
@@ -372,7 +375,7 @@ def test_the_two_servers_over_stdio(home):
 def test_the_answer_tool_asks_for_no_coordinates(home):
     tool = stdio("rcbench.mcp_server", home, [])[0]["submit_answer"]
     assert set(tool.input_schema["properties"]) == {"task_id", "place", "reasoning", "onsite_answer"}
-    assert "coordinates" not in tool.description and "guess" in tool.description
+    assert "координат" not in tool.description and "догадку" in tool.description
 
 
 SOLVER_TOOLS = ["mcp__rcbench__get_task", "mcp__rcbench__web_search", "mcp__rcbench__read_pages",
@@ -384,7 +387,7 @@ def write_transcript(root, agent_id, prompt, model, tools, effort="xhigh", offer
     path = root / "proj" / "sess" / "subagents" / f"agent-{agent_id}.jsonl"
     path.parent.mkdir(parents=True, exist_ok=True)
     own_id = use_id or prompt.split(": ", 1)[1]
-    argument = "case_id" if prompt.startswith("Case") else "task_id"
+    argument = "case_id" if prompt.startswith("Номер дела") else "task_id"
     noise = {"uuid": "u", "sessionId": "sess-1", "cwd": "/home/user/x", "version": "2.1.332", "gitBranch": "b"}
     lines = [{"type": "user", "timestamp": "2026-11-28T10:00:00.000Z", "message": {"role": "user", "content": prompt}, **noise},
              {"type": "attachment", "attachment": {"type": "mcp_instructions_delta", "addedBlocks": ["## Gmail " + "x" * 5000]}},
@@ -415,19 +418,19 @@ def test_transcripts_are_kept_and_foreign_tools_are_flagged(home, tmp_path):
     answer(s, C)
     answer(s, S)
     s.submit_verdict(C, "correct", "matches", False, "к")
-    write_transcript(root, "a1", f"Task id: {C}", "claude-sonnet-5-5", ["mcp__rcbench__get_task", "mcp__rcbench__submit_answer"])
-    write_transcript(root, "a2", f"Case id: {C}", "claude-opus-5-5", ["mcp__rcjudge__get_case", "mcp__rcjudge__submit_verdict"],
+    write_transcript(root, "a1", f"Номер задачи: {C}", "claude-sonnet-5-5", ["mcp__rcbench__get_task", "mcp__rcbench__submit_answer"])
+    write_transcript(root, "a2", f"Номер дела: {C}", "claude-opus-5-5", ["mcp__rcjudge__get_case", "mcp__rcjudge__submit_verdict"],
                      effort="medium", offered=["mcp__rcjudge__get_case", "mcp__rcjudge__submit_verdict", "SubagentHandback"])
-    write_transcript(root, "a3", f"Task id: {S}", "claude-haiku-5-5", ["mcp__rcbench__get_task", "Bash", "SubagentHandback"],
+    write_transcript(root, "a3", f"Номер задачи: {S}", "claude-haiku-5-5", ["mcp__rcbench__get_task", "Bash", "SubagentHandback"],
                      effort="medium", offered=SOLVER_TOOLS + ["Bash", "WebSearch"])
-    write_transcript(root, "a4", "Task id: closed/x2026/cp703", "claude-sonnet-5-5", ["Bash"])   # another run's id: not ours
+    write_transcript(root, "a4", "Номер задачи: closed/x2026/cp703", "claude-sonnet-5-5", ["Bash"])   # another run's id: not ours
 
     path, rows = finish_run(home, root)
     by_id = {r["solver_id"]: r for r in rows}
     clean, dirty = by_id[C], by_id[S]
     assert clean["flags"] == [] and clean["trace"]["solver"]["models"] == ["claude-sonnet-5-5"]
     assert clean["trace"]["judge"]["tools"] == ["mcp__rcjudge__get_case", "mcp__rcjudge__submit_verdict"]
-    assert clean["trace"]["solver"]["prompt"] == f"Task id: {C}"            # the message each subagent was started with
+    assert clean["trace"]["solver"]["prompt"] == f"Номер задачи: {C}"            # the message each subagent was started with
     assert clean["trace"]["solver"]["tools_offered"] == SOLVER_TOOLS        # and the tools it was given
     assert dirty["flags"] == ["solver called a tool outside the benchmark: Bash",
                               "solver was offered a tool outside the benchmark: WebSearch",
@@ -452,8 +455,8 @@ def test_effort_time_and_tokens_are_recorded_for_each_task(home, tmp_path):
     s = Session(home)
     answer(s, C)
     s.submit_verdict(C, "correct", "matches", False, "к")
-    write_transcript(root, "a1", f"Task id: {C}", "claude-sonnet-5-5", ["mcp__rcbench__get_task", "mcp__rcbench__submit_answer"])
-    write_transcript(root, "a2", f"Case id: {C}", "claude-opus-5-5", ["mcp__rcjudge__get_case"], effort="medium")
+    write_transcript(root, "a1", f"Номер задачи: {C}", "claude-sonnet-5-5", ["mcp__rcbench__get_task", "mcp__rcbench__submit_answer"])
+    write_transcript(root, "a2", f"Номер дела: {C}", "claude-opus-5-5", ["mcp__rcjudge__get_case"], effort="medium")
     _, rows = finish_run(home, root, run["run_dir"])
     row = {r["solver_id"]: r for r in rows}[C]
     assert row["effort"] == "xhigh" and row["trace"]["solver"]["efforts"] == ["xhigh"]   # asked for, and what it ran at
@@ -472,7 +475,7 @@ def test_a_kept_transcript_is_the_conversation_without_the_harness_records(home,
     C, S = ids(run)
     s = Session(home)
     answer(s, C)
-    raw = write_transcript(root, "a1", f"Task id: {C}", "claude-sonnet-5-5", ["mcp__rcbench__get_task", "mcp__rcbench__submit_answer"])
+    raw = write_transcript(root, "a1", f"Номер задачи: {C}", "claude-sonnet-5-5", ["mcp__rcbench__get_task", "mcp__rcbench__submit_answer"])
     path, rows = finish_run(home, root)
     kept = path.parent / rows[0]["trace"]["solver"]["transcript"]
     lines = [json.loads(x) for x in kept.read_text(encoding="utf-8").splitlines()]
@@ -484,7 +487,7 @@ def test_a_kept_transcript_is_the_conversation_without_the_harness_records(home,
     for gone in ("Gmail", "signature", "sessionId", "wireToolInputs", "permissionDecision", "serverClassifierRequest", "cwd"):
         assert gone not in text.replace('"session"', "")
     # everything said and done is still there: the prompt, each call with its input, each result in full
-    assert lines[1]["message"]["content"] == f"Task id: {C}" and "страница целиком" in text
+    assert lines[1]["message"]["content"] == f"Номер задачи: {C}" and "страница целиком" in text
     calls = [b for x in lines[1:] for b in (x["message"]["content"] if isinstance(x["message"]["content"], list) else [])
              if b.get("type") == "tool_use"]
     assert [c["name"] for c in calls] == ["mcp__rcbench__get_task", "mcp__rcbench__submit_answer"]
@@ -500,7 +503,7 @@ def test_a_kept_transcript_is_the_conversation_without_the_harness_records(home,
     assert solver["tools_offered"] == SOLVER_TOOLS and rows[0]["seconds"] == 19.0 and rows[0]["flags"] == []
 
     # the raw file is kept on request
-    write_transcript(root, "a5", f"Task id: {S}", "claude-sonnet-5-5", ["mcp__rcbench__get_task"])
+    write_transcript(root, "a5", f"Номер задачи: {S}", "claude-sonnet-5-5", ["mcp__rcbench__get_task"])
     path, rows = finish_run(home, root, full_transcripts=True)
     assert "Gmail" in (path.parent / rows[2]["trace"]["solver"]["transcript"]).read_text(encoding="utf-8")
     assert rows[2]["output_tokens"] == 100
@@ -514,7 +517,7 @@ def test_a_solver_that_uses_another_id_fails_the_riddle(home, tmp_path):
     s = Session(home)
     answer(s, C)
     s.submit_verdict(C, "correct", "matches", False, "к")
-    write_transcript(root, "a1", f"Task id: {C}", "claude-sonnet-5-5", ["mcp__rcbench__web_search"], use_id=S)
+    write_transcript(root, "a1", f"Номер задачи: {C}", "claude-sonnet-5-5", ["mcp__rcbench__web_search"], use_id=S)
     _, rows = finish_run(home, root)
     row = {r["solver_id"]: r for r in rows}[C]
     assert row["flags"] == [f"solver used an id that is not its own: {S}"] and row["status"] == "invalid"
@@ -528,8 +531,9 @@ def test_the_run_keeps_what_produced_it(home):
     assert kept["config"]["max_requests"] == 100 and kept["config"]["arms"] == ["closed", "snapshot"]
     assert kept["environment"]["packages"]["perplexityai"]
     assert list(kept["tasks"]["files"].values()) == [M.sha256_file(home / "data" / "tasks" / "x2026.jsonl")]
-    assert kept["prompts"]["launch"] == {"solver": "Task id: {id}", "judge": "Case id: {id}"}
-    assert "Give the final answer" in kept["prompts"]["tools"]["rcbench.submit_answer"]
+    assert kept["prompts"]["launch"] == {"solver": "Номер задачи: {id}", "judge": "Номер дела: {id}"}
+    assert "Сдать окончательный ответ" in kept["prompts"]["tools"]["rcbench.submit_answer"]
+    assert "Ты — фильтр" in kept["prompts"]["guard"]["prompt"]
     assert "**place**" in kept["prompts"]["judge_rubric"]
     assert json.loads((home / "data" / "run.json").read_text()) == {"run_dir": run["run_dir"]}   # only a pointer
 
@@ -554,14 +558,14 @@ def test_a_spent_budget_pauses_the_run_and_the_task_is_not_scored(home, monkeypa
     s = Session(home, client=FakePerplexity())
     s.call("get_task", S)
     s.call("web_search", S, queries=["a"])                                 # the last request the account has
-    with pytest.raises(ToolError, match="do not submit an answer"):
+    with pytest.raises(ToolError, match="не сдавай ответ"):
         s.call("web_search", S, queries=["b"])
     state = status(home)
     assert "budget for search is spent" in state["paused"] and state["to_retry"] == [S]
     assert "paused" in notes[0] and "sub-resume" in notes[0] and len(notes) == 1
-    with pytest.raises(ToolError, match="No answer is recorded"):          # a guess without the web is not its result
+    with pytest.raises(ToolError, match="Ответ не записан"):          # a guess without the web is not its result
         answer(s, S)
-    with pytest.raises(ToolError, match="unavailable"):                     # nobody else starts on a web arm
+    with pytest.raises(ToolError, match="недоступны"):                     # nobody else starts on a web arm
         s.call("get_task", S3)
     assert S3 in status(home)["to_solve"]                                   # turned away, not started
     assert s.call("get_task", C)["web_calls_allowed"] == 0 and answer(s, C) == "recorded"   # closed arm goes on
@@ -593,7 +597,7 @@ def test_a_web_outage_interrupts_the_task_and_repeated_ones_pause_the_run(home, 
     s = Session(home, client=fake)
     web = [ids(run, n)[1] for n in (700, 701, 702)]
     for i in web[:2]:
-        with pytest.raises(ToolError, match="do not submit"):
+        with pytest.raises(ToolError, match="не сдавай ответ"):
             s.call("web_search", i, queries=["q"])
     assert status(home)["paused"] is None and status(home)["to_retry"] == web[:2]
     with pytest.raises(ToolError):

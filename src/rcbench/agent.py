@@ -27,80 +27,86 @@ from .errors import ContextOverflow, InfraError, call_claude
 from .tasks import Task
 from .timemachine import TimeMachine, ToolError
 
-SYSTEM = """You are solving a checkpoint riddle from Running City (Бегущий город), an urban orienteering game. \
-Participants receive a text (sometimes with a picture) that encodes a place in the city, then go there and find a described object. Your job \
-is the first half: work out which place the text encodes. You cannot visit the place, so you are not expected to \
-answer the on-site question.
+# Everything the model reads from this harness is in Russian, as the tasks are: the instructions, the tool
+# descriptions, the notes and refusals of the tools. The names of tools and their fields stay as they are.
+SYSTEM = """Ты разгадываешь загадку контрольного пункта (КП) игры «Бегущий город» — городского ориентирования. \
+Участники получают текст (иногда с картинкой), в котором зашифровано место в городе, идут туда и находят описанный \
+объект. Твоя часть — первая половина: понять, какое место зашифровано в тексте. Побывать на месте ты не можешь, \
+поэтому ответа на вопрос, который задают на месте, от тебя не ждут.
 
-The riddles lean on wordplay, local history, street names, quotes and cultural references, mostly in Russian. \
-Reason from the text itself first; use the tools to check facts and to pin down the exact spot.
+В задании назван город, где проходит игра. Загаданное место находится в этом городе или в его ближайших \
+окрестностях: ищи его там и называй место именно этого города. Одноимённое место в другом городе ответом не является.
 
-When you have settled on a place, call submit_answer once. A separate judge compares the place and your account \
-with the organisers' own explanation. The riddle counts as solved only if you identified one specific place (the \
-street, building, monument or park), so name it unambiguously and say how the text leads to it, clue by clue. A \
-description of what the place should be like, or the riddle's own words rearranged or rephrased into a name that \
-you could not tie to a real spot, gives the riddle back instead of solving it and is scored as unsolved; so is a \
-list of candidates. Keep working until you can name the place and say where it is; if you cannot, submit your best \
-candidate and say plainly that it is a guess."""
+Загадки строятся на игре слов, местной истории, названиях улиц, цитатах и культурных отсылках, чаще всего \
+по-русски. Сначала рассуждай от самого текста; инструментами проверяй факты и уточняй место.
+
+Когда определишься с местом, один раз вызови submit_answer. Отдельный судья сравнит место и твой рассказ с \
+объяснением организаторов. Загадка считается решённой, только если ты установил одно конкретное, реально \
+существующее место (улицу, здание, памятник, парк), поэтому назови его однозначно и объясни, как текст к нему \
+ведёт, подсказка за подсказкой. Описание того, каким должно быть место, или слова самой загадки, переставленные \
+либо переформулированные в название, которое ты не смог привязать к реальной точке, — это пересказ загадки, а не \
+решение, и оценивается как нерешённая загадка; так же оценивается список вариантов. Работай, пока не сможешь \
+назвать место и сказать, где оно; если не получилось, сдай лучший вариант и прямо напиши, что это догадка."""
 
 WEB_NOTE = {
-    "snapshot": "The web tools show the internet as it was on {date}, before the game took place; nothing later "
-                "exists there. You have at most {calls} web tool calls for this checkpoint, web_search and "
-                "read_pages together.",
-    "dated": "web_search returns only pages published before {date}; the game was played later. read_pages opens "
-             "only pages that your own searches returned, so search for a page before you read it; Wikipedia is "
-             "the exception, any of its pages can be read by address. You have at most "
-             "{calls} web tool calls for this checkpoint, web_search and read_pages together.",
-    "live": "The web tools search the current internet. You have at most {calls} web tool calls for this "
-            "checkpoint, web_search and read_pages together.",
-    "closed": "You have no web access in this run; rely on what you know.",
+    "snapshot": "Веб-инструменты показывают интернет таким, каким он был {date}, до игры; ничего более позднего "
+                "там нет. На этот КП у тебя не больше {calls} веб-вызовов, web_search и read_pages вместе.",
+    "dated": "web_search возвращает только страницы, опубликованные раньше {date}; игра прошла позже. read_pages "
+             "открывает только страницы, которые вернул твой собственный поиск, поэтому сначала найди страницу, "
+             "потом читай. Исключение — Википедия: её страницы открываются по адресу. На этот КП у тебя не больше "
+             "{calls} веб-вызовов, web_search и read_pages вместе.",
+    "live": "Веб-инструменты работают с сегодняшним интернетом. На этот КП у тебя не больше {calls} веб-вызовов, "
+            "web_search и read_pages вместе.",
+    "closed": "В этом прогоне у тебя нет доступа в интернет; опирайся на то, что знаешь.",
 }
 
 SEARCH_TOOL = {
     "name": "web_search",
-    "description": "Search the web. Send up to 5 queries in one call: one call costs the same whatever the number of "
-                   "queries, and calls are limited, so group related queries together. Returns title, url, snippet and "
-                   "the publication and last-update dates for each result, and how many web tool calls you have left.",
+    "description": "Поиск в интернете. В одном вызове можно отправить до 5 запросов: вызов стоит одинаково при любом "
+                   "их числе, а число вызовов ограничено, поэтому объединяй близкие запросы. Возвращает для каждого "
+                   "результата заголовок, адрес, фрагмент и даты публикации и последнего обновления, а также число "
+                   "оставшихся веб-вызовов.",
     "strict": True,
     "input_schema": {
         "type": "object",
         "properties": {"queries": {"type": "array", "items": {"type": "string"},
-                                   "description": "1 to 5 search queries, in any language"}},
+                                   "description": "От 1 до 5 поисковых запросов, на любом языке"}},
         "required": ["queries"], "additionalProperties": False,
     },
 }
 READ_TOOL = {
     "name": "read_pages",
-    "description": "Read the text of web pages by URL. Send several URLs in one call; calls are limited. "
-                   "A page that cannot be shown comes back with a status instead of text: no_content (no stored "
-                   "copy), blocked, or not_in_your_search_results (in a run that only opens pages its searches found, "
-                   "and Wikipedia).",
+    "description": "Прочитать текст веб-страниц по адресам. Отправляй несколько адресов в одном вызове: число вызовов "
+                   "ограничено. Страница, которую нельзя показать, возвращается со статусом вместо текста: "
+                   "no_content (сохранённой копии нет), blocked (адрес запрещён) или not_in_your_search_results "
+                   "(в прогоне, где открываются только страницы, найденные собственным поиском, и Википедия).",
     "strict": True,
     "input_schema": {
         "type": "object",
-        "properties": {"urls": {"type": "array", "items": {"type": "string"}, "description": "Page URLs"}},
+        "properties": {"urls": {"type": "array", "items": {"type": "string"}, "description": "Адреса страниц"}},
         "required": ["urls"], "additionalProperties": False,
     },
 }
 SUBMIT_TOOL = {
     "name": "submit_answer",
-    "description": "Give the final answer. Call it once, when you have decided.",
+    "description": "Сдать окончательный ответ. Вызови один раз, когда определишься.",
     "strict": True,
     "input_schema": {
         "type": "object",
         "properties": {
-            "place": {"type": "string", "description": "The one place the riddle encodes: its name and address"},
+            "place": {"type": "string", "description": "Одно место, зашифрованное в загадке: его название и адрес"},
             "reasoning": {"type": "string",
-                          "description": "How the riddle text leads to this place, clue by clue, including what you could "
-                                         "not explain, and whether you identified the place or are submitting a guess"},
+                          "description": "Как текст загадки ведёт к этому месту, подсказка за подсказкой, включая то, "
+                                         "что не удалось объяснить, и установил ты место или сдаёшь догадку"},
             "onsite_answer": {"type": "string",
-                              "description": "The answer to the on-site question, only if you actually know it or found "
-                                             "it: the answer alone, no explanation. Otherwise an empty string. It is not "
-                                             "part of the score, so do not guess."},
+                              "description": "Ответ на вопрос, который задают на месте, только если ты действительно "
+                                             "его знаешь или нашёл: один ответ, без пояснений. Иначе пустая строка. В "
+                                             "оценку он не входит, поэтому не угадывай."},
         },
         "required": ["place", "reasoning", "onsite_answer"], "additionalProperties": False,
     },
 }
+NUDGE = "Вызови submit_answer с лучшим вариантом, какой у тебя есть."
 WEB_TOOLS = ("web_search", "read_pages")
 MODEL_BLOCKS = {"text", "thinking", "redacted_thinking", "tool_use"}   # all a client-tools-only request can return
 FINAL = {"answered", "no_answer", "refusal", "max_tokens", "max_turns", "context_overflow"}
@@ -119,11 +125,10 @@ def _client_tools_only(tools: list[dict]) -> list[dict]:
 
 
 def task_message(task: Task, mode: str, snapshot_date: str | None, max_requests: int) -> list[dict]:
-    city = task.event_title.removeprefix("Бегущий Город").strip() or task.event
-    text = (f"Game: {task.event_title} (city/event: {city}).\n"
+    text = (f"Игра: {task.event_title}. Город: {task.city}.\n"
             f"{WEB_NOTE[mode].format(date=snapshot_date, calls=max_requests)}\n\n"
-            f"Checkpoint text, as given to participants:\n<checkpoint>\n{task.description}\n</checkpoint>\n\n"
-            f"On site they are asked: {task.question}")
+            f"Текст КП, как его получили участники:\n<checkpoint>\n{task.description}\n</checkpoint>\n\n"
+            f"На месте участников спрашивают: {task.question}")
     images = [{"type": "image", "source": {"type": "url", "url": u}} for u in task.image_urls]
     return [*images, {"type": "text", "text": text}]
 
@@ -146,12 +151,13 @@ def _save(path: Path | None, state: dict) -> None:
 
 def run_task(task: Task, model: str, mode: str, tm: TimeMachine | None, client: Any = None,
              effort: str | None = None, max_requests: int = 100, max_turns: int | None = None,
-             state_path: Path | None = None) -> dict:
+             state_path: Path | None = None, screen: Any = None) -> dict:
     """Run one conversation, or continue the one stored at `state_path`.
 
     `mode` is snapshot | dated | live | closed; `tm` is None in closed mode. `max_requests` caps web_search and read_pages
     calls together. Returns the result; status `infra_error` means the task was cut short by a failure that is
-    not the model's and can be continued later. `PauseRun` propagates.
+    not the model's and can be continued later. `PauseRun` propagates. `screen(tool, output)` is the leak
+    check: it returns what of a web tool's output the model may see, and a report for the transcript.
     """
     client = client or anthropic.Anthropic()
     tools = tools_for(mode)
@@ -225,14 +231,14 @@ def run_task(task: Task, model: str, mode: str, tm: TimeMachine | None, client: 
             if state["nudged"]:
                 return finish("no_answer")
             state["nudged"] = True
-            messages.append({"role": "user", "content": "Call submit_answer with your best guess."})
+            messages.append({"role": "user", "content": NUDGE})
             _save(state_path, state)
             continue
 
         tool_results = []
         for call in calls:
             try:
-                step, content_for_model = _execute(call["name"], call["input"], tm, task, result, max_requests)
+                step, content_for_model = _execute(call["name"], call["input"], tm, task, result, max_requests, screen)
             except InfraError as e:
                 return interrupted(e)
             result["transcript"].append(step)
@@ -246,7 +252,7 @@ def run_task(task: Task, model: str, mode: str, tm: TimeMachine | None, client: 
 
 
 def _execute(name: str, args: dict, tm: TimeMachine | None, task: Task, result: dict,
-             max_requests: int) -> tuple[dict, str]:
+             max_requests: int, screen: Any = None) -> tuple[dict, str]:
     """Run one tool call. Returns (transcript step, text for the model).
 
     The step keeps what the audit needs (urls, dates, leak signs); the full tool output lives once, in the
@@ -260,15 +266,15 @@ def _execute(name: str, args: dict, tm: TimeMachine | None, task: Task, result: 
 
     if name == "submit_answer":
         if not str(args.get("place", "")).strip() or not str(args.get("reasoning", "")).strip():
-            return fail("Both place and reasoning are needed; submit again.")
+            return fail("Нужны и place, и reasoning; сдай ответ ещё раз.")
         result["answer"] = {k: args.get(k, "") for k in ("place", "reasoning", "onsite_answer")}
         return step, "recorded"
     if name not in WEB_TOOLS:
-        return fail(f"unknown tool {name}")
+        return fail(f"неизвестный инструмент {name}")
     if tm is None:
-        return fail(f"{name} is not available in this run")
+        return fail(f"в этом прогоне {name} недоступен")
     if result["searches"] + result["reads"] >= max_requests:
-        return fail("No web tool calls left. Submit your best answer.")
+        return fail("Веб-вызовы закончились. Сдай лучший ответ, какой можешь.")
     counter = "searches" if name == "web_search" else "reads"
     result[counter] += 1
     try:
@@ -282,8 +288,12 @@ def _execute(name: str, args: dict, tm: TimeMachine | None, task: Task, result: 
             output = tm.read(args["urls"])
     except (ToolError, ValueError) as e:      # this request was rejected; the web is still there
         result["tool_errors"] += 1
-        return fail(f"request failed: {e}")
+        return fail(f"запрос не выполнен: {e}")
     cached = getattr(tm, "last_from_cache", None)
+    if screen is not None:
+        output, report = screen(name, output)
+        step["guard"] = {**{k: report[k] for k in ("mode", "checked", "cached", "calls") if k in report},
+                         "withheld": report["withheld"]}
     result["cache_hits"] += bool(cached)
     if getattr(tm, "cutoff", None):
         step["cutoff"] = tm.cutoff.isoformat()            # what the request was actually limited to

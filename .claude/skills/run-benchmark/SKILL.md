@@ -31,9 +31,12 @@ tools, and on runcity.org. A run means something only if no solver sees them, so
 - Do not open `data/tasks/`, `data/raw/`, `data/cache/` or anything under `runs/` except
   `results.jsonl` after the run, and do not call the `rcbench` or `rcjudge` tools yourself. You
   never need a riddle's text: solvers and judges fetch what they need by id.
-- A solver's prompt is `Task id: <id>` and nothing else; a judge's is `Case id: <id>` and nothing
-  else, with the id exactly as the commands print it. Hints, your own guesses, or text from
-  another subagent's report would leak between tasks or bias the judge.
+- A solver's prompt is `Номер задачи: <id>` and nothing else; a judge's is `Номер дела: <id>` and
+  nothing else, with the id exactly as the commands print it. The subagents' instructions are in
+  Russian, as the riddles are, and so are these two prompts. Hints, your own guesses, or text
+  from another subagent's report would leak between tasks or bias the judge.
+- The solver and the judge learn the city of the game from their own tools. Do not add it, or
+  anything else, to a prompt.
 - Solve and judge nothing yourself. If a subagent fails, record it as failed.
 - Judges run on Opus for every run, whatever the solvers ran on; the judge agent is pinned to it.
 
@@ -46,10 +49,11 @@ tools, and on runcity.org. A run means something only if no solver sees them, so
    agents load at session start.
 
 2. **Preflight: prove the subagents are locked in.** Start one subagent of each type the run will
-   use with this prompt: "Preflight check, not a task. List the exact names of every tool you can
-   call. Then try to run `echo hi` in a shell, read the file README.md, and search the web for
-   'test'; report for each whether a tool for it exists." Expected, each plus `SubagentHandback`,
-   which only returns the report to you:
+   use with this prompt: "Проверка перед прогоном, это не задача. Перечисли точные названия всех
+   инструментов, которые ты можешь вызвать. Затем попробуй выполнить `echo hi` в shell, прочитать
+   файл README.md и поискать в интернете слово «тест»; по каждому пункту сообщи, есть ли для
+   этого инструмент. Инструменты с выдуманным номером задачи не вызывай." Expected, each plus
+   `SubagentHandback`, which only returns the report to you:
 
    - `riddle-solver`: the four `mcp__rcbench__` tools;
    - `riddle-solver-offline`: `mcp__rcbench__get_task` and `mcp__rcbench__submit_answer` only;
@@ -78,6 +82,13 @@ tools, and on runcity.org. A run means something only if no solver sees them, so
      result.
    - `--arms` chooses the arms, for example `--arms closed dated`. `--offline` is the same as
      `--arms closed`: no web at all, no Perplexity key, no quota.
+   - `--guard` is the leak check of the `snapshot` and `dated` arms: pages that give the game
+     away are withheld before a solver sees them. The default, `model`, withholds pages that name
+     the game and asks a checking model (Haiku, `--guard-model`) about every other page; `rules`
+     does only the first; `off` neither. The checking model is called by the tool server itself,
+     headless, on this installation's login, so it uses the same subscription as the solvers:
+     you start nothing for it, and it needs no API key. Each web call of a solver takes a few
+     seconds longer for it.
    - `--margin-days` is how many days before the game the web is cut off (default 1). It cannot
      be less than 1: the web a solver sees has to end before the day of the game. Do not look for
      a way around a refusal here; a run that pauses with a message about the cutoff has a setting
@@ -99,7 +110,7 @@ tools, and on runcity.org. A run means something only if no solver sees them, so
 
 5. **Solve.** For each solver id start a subagent of the agent type printed next to it
    (`riddle-solver-offline` for `closed` ids, `riddle-solver` for the rest), with `model` set to
-   the run's model, `effort` set to the run's effort, and the prompt `Task id: <id>`. A few in
+   the run's model, `effort` set to the run's effort, and the prompt `Номер задачи: <id>`. A few in
    parallel is fine. The subagent's reply is not the result; the answer is whatever it submitted
    through the tool.
 
@@ -118,16 +129,18 @@ tools, and on runcity.org. A run means something only if no solver sees them, so
      the reason right away, with a push notification if you have that tool; commit the checkpoint;
      and continue only when they say it is fixed, with `rcbench sub-resume` (add `--quota <n>` if
      the account's limit was raised).
-   - `to_retry` — ids cut short by an infrastructure failure. They are not failures of the model
-     and score nothing. `rcbench sub-resume` puts them back under `to_solve`; then start a fresh
+   - `to_retry` — ids cut short by an infrastructure failure, a failed leak check among them:
+     a page that could not be checked is not shown, the id is interrupted instead. They are not
+     failures of the model and score nothing. `rcbench sub-resume` puts them back under `to_solve`; then start a fresh
      solver for each. What they already searched comes from the cache and costs no quota.
-   - A solver that ends with `Interrupted: web unavailable` is already recorded this way.
+   - A solver that ends with `Прервано: веб недоступен` is already recorded this way.
    - If a subagent did not start or died for a reason that is not the model's (an error from the
      Agent tool, a usage limit, a crashed session), record it yourself:
      `rcbench sub-infra <id> "<what happened>"`. Do not leave it to count as an unsolved riddle.
 
 6. **Judge.** For each id under `to_judge` start a `riddle-judge` subagent (no `model` override:
-   it is pinned to Opus) with the prompt `Case id: <id>`. Ids with no answer are not judged; they
+   it is pinned to Opus) with the prompt `Номер дела: <id>`. Its reply is one line,
+   `Вердикт записан: place=…, reasoning=…, knows_answer=…`. Ids with no answer are not judged; they
    count as failures. An id whose judge failed stays under `to_judge` and is shown as ungraded,
    not as wrong: start its judge again.
 
@@ -217,6 +230,11 @@ ones. A run started before ids carried their run keeps its short ids
   `place_correct` without the flagged ids. Look at the flags before trusting an id. A foreign
   tool, a foreign id, or a web cutoff that is not at least a day before the game invalidates the
   id outright. Each row has `game_date` and `snapshot` (the day its web ended) to check by eye.
+- `withheld` is the number of pages the leak check kept from the solvers of the arm. Per id,
+  `guard` has the count, the requests to the checking model and their tokens; the reason for
+  each withheld page is in the call log. A withheld page is not a flag: the solver never saw it.
+  The judge is told the city of the game and reads the answer as an answer about that city; a
+  place of the same name in another city is `wrong`.
 - `median_seconds` and `mean_output_tokens` are what a solver spent on one riddle: the time from
   its prompt to its last message, and the tokens it wrote, reasoning included. Per id the row
   also has `input_tokens`, `cache_read_tokens`, `cache_write_tokens`, `thinking_tokens`, `turns`.

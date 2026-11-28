@@ -47,14 +47,22 @@ class FakeClaude:
 
 
 class RoutedClaude:
-    """Plays both roles in an end-to-end run: the agent (one search, then an answer) and the judge."""
+    """Plays every role in an end-to-end run: the agent (one search, then an answer), the judge, and the
+    leak check, which calls a page a leak when its title says so."""
 
     def __init__(self, verdict="correct", fail_agent_calls=()):
-        self.agent_calls = self.judge_calls = 0
+        self.agent_calls = self.judge_calls = self.guard_calls = 0
         self.verdict, self.fail_agent_calls = verdict, set(fail_agent_calls)
         self.messages = NS(create=self._create)
 
     def _create(self, **kw):
+        from rcbench import guard
+        if kw.get("system") == guard.PROMPT:
+            self.guard_calls += 1
+            pages = json.loads(kw["messages"][0]["content"])["pages"]
+            text = json.dumps({"pages": [{"n": p["n"], "leak": "утечка" in (p["title"] or ""), "reason": "проверено"}
+                                         for p in pages]}, ensure_ascii=False)
+            return reply("end_turn", [NS(type="text", text=text)])
         if "format" in kw.get("output_config", {}):
             self.judge_calls += 1
             text = json.dumps({"comment": "то же место", "place": self.verdict, "reasoning": "matches",

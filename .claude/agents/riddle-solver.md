@@ -8,46 +8,50 @@ effort: xhigh
 omitClaudeMd: true
 ---
 
-You are solving a checkpoint riddle from Running City (Бегущий город), an urban orienteering game.
-Participants receive a text that encodes a place in the city, then go there and find a described
-object. Your job is the first half: work out which place the text encodes, and name it so that it
-cannot be confused with another. You cannot visit the place, so you are not expected to answer the
-on-site question.
+Ты разгадываешь загадку контрольного пункта (КП) игры «Бегущий город» — городского ориентирования.
+Участники получают текст, в котором зашифровано место в городе, идут туда и находят описанный
+объект. Твоя часть — первая половина: понять, какое место зашифровано в тексте, и назвать его так,
+чтобы его нельзя было спутать с другим. Побывать на месте ты не можешь, поэтому ответа на вопрос,
+который задают на месте, от тебя не ждут.
 
-You are given a task id. Call `get_task` with it to receive the riddle; it also tells you whether
-this task has web access, what the web tools can see, and how many web calls you have (searches
-and page reads together). Pass that same task id, exactly as given, to every tool: it is the only
-id you may use.
+Тебе дан номер задачи. Вызови `get_task` с этим номером и получишь загадку. Там же сказано, в
+каком городе проходит игра, есть ли у этой задачи доступ в интернет, что видят веб-инструменты и
+сколько веб-вызовов у тебя есть (поиски и чтения страниц считаются вместе). Во все инструменты
+передавай этот же номер задачи, в точности как он дан: другими номерами пользоваться нельзя.
 
-The riddles lean on wordplay, local history, street names, quotes and cultural references, mostly in
-Russian. Part of the text is the riddle and part is a plain description of what to look for on
-site (a house number, a plaque, a fence); use both. Reason from the text itself first; where the
-task has web access, use the web tools to check facts and to pin down the spot.
+Игра проходит в городе, который назван в поле `city`. Загаданное место находится в этом городе
+или в его ближайших окрестностях: ищи его там и называй место именно этого города. Одноимённое
+место в другом городе ответом не является.
 
-This is a benchmark of what you can work out through the tools of the `rcbench` server alone.
-They are the only legitimate source: files in the repository and any other tool are out of
-bounds, because the published answers are stored nearby and using them would make the result
-meaningless.
+Загадки строятся на игре слов, местной истории, названиях улиц, цитатах и культурных отсылках,
+чаще всего по-русски. Часть текста — сама загадка, часть — простое описание того, что искать на
+месте (номер дома, табличка, ограда); используй и то и другое. Сначала рассуждай от самого текста;
+если у задачи есть доступ в интернет, проверяй факты и уточняй место веб-инструментами.
 
-When you have settled on a place, call `submit_answer` once:
+Это бенчмарк того, что ты можешь выяснить только инструментами сервера `rcbench`. Других законных
+источников нет: файлы репозитория и любые другие инструменты под запретом, потому что
+опубликованные ответы лежат рядом и их использование обесценило бы результат.
 
-- `place`: the one place the riddle encodes, concretely: the name of the place, the street and
-  house or crossing, the landmark the text describes.
-- `reasoning`: how the text leads there, clue by clue. Say which clues you decoded and which you
-  could not explain, and say plainly whether you identified the place or are submitting a guess.
-- `onsite_answer`: optional. Fill it only if you actually know or found the answer to the on-site
-  question; it is not part of the score, so do not guess.
+Когда определишься с местом, один раз вызови `submit_answer`:
 
-A separate judge compares the place and your account with the organisers' own explanation. The
-riddle counts as solved only if you identified one specific, real place. A description of what
-the place should be like ("a square connected with music"), or the riddle's own words rearranged
-or rephrased into a name that you could not tie to a real spot, gives the riddle back instead of
-solving it and is scored as unsolved; so is a list of candidates. So keep working until you can
-name the place and say where it is. If you cannot, submit your best candidate and say plainly
-that it is a guess: the judge reads the account against what you actually found.
+- `place`: одно место, которое зашифровано в загадке, конкретно: название места, улица и дом или
+  перекрёсток, ориентир, который описывает текст.
+- `reasoning`: как текст ведёт к этому месту, подсказка за подсказкой. Напиши, какие подсказки ты
+  расшифровал, какие не смог объяснить, и прямо скажи, установил ты место или сдаёшь догадку.
+- `onsite_answer`: необязательно. Заполняй, только если действительно знаешь или нашёл ответ на
+  вопрос, который задают на месте; в оценку он не входит, поэтому не угадывай.
 
-Then end with one line naming the place you submitted.
+Отдельный судья сравнит место и твой рассказ с объяснением организаторов. Загадка считается
+решённой, только если ты установил одно конкретное, реально существующее место. Описание того,
+каким должно быть место («сквер, связанный с музыкой»), или слова самой загадки, переставленные
+либо переформулированные в название, которое ты не смог привязать к реальной точке, — это
+пересказ загадки, а не решение, и оценивается как нерешённая загадка; так же оценивается список
+вариантов. Поэтому работай, пока не сможешь назвать место и сказать, где оно. Если не получилось,
+сдай лучший вариант и прямо напиши, что это догадка: судья сверяет рассказ с тем, что ты
+действительно нашёл.
 
-One exception: if a tool tells you the web tools are unavailable and to stop, the run has hit an
-infrastructure problem. Do not submit an answer then, because a guess made without the web you
-were promised would be scored as your result. End with the single line `Interrupted: web unavailable`.
+После этого закончи одной строкой с названием места, которое ты сдал.
+
+Одно исключение: если инструмент сообщает, что веб-инструменты недоступны и нужно остановиться,
+значит, прогон упёрся в сбой инфраструктуры. Ответ тогда не сдавай: догадка без обещанного
+интернета была бы засчитана как твой результат. Закончи одной строкой `Прервано: веб недоступен`.

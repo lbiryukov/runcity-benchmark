@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import asdict, dataclass, field, fields
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -47,6 +48,13 @@ class Task:
                              f"margin_days={margin_days} is not allowed")
         day = date.fromisoformat(self.event_date) - timedelta(days=margin_days)
         return datetime(day.year, day.month, day.day, tzinfo=timezone.utc)
+
+    @property
+    def city(self) -> str:
+        """The city the game was played in, from the game's title: "Бегущий Город Казань 2026" -> "Казань"."""
+        name = re.sub(r"(?i)^\s*(?:бегущий\s+город|running\s+city)[\s.:—–-]*", "", self.event_title)
+        name = re.sub(r"[\s.,:—–-]*\b(?:19|20)\d{2}\b.*$", "", name).strip(" .,:—–-")
+        return name or self.event
 
     @property
     def human_rate(self) -> float | None:

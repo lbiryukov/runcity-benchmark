@@ -9,6 +9,7 @@ import re
 import statistics
 from collections import defaultdict
 
+from .guard import mentions_game
 from .tasks import Task, latest_cutoff
 from .timemachine import is_denied
 
@@ -76,13 +77,13 @@ def leak_signs(output: list[dict], task: Task, mode: str, deny: tuple[str, ...] 
     cutoff = cutoff or latest_cutoff(task.event_date).isoformat()
     for item in output:
         url = item.get("url") or ""
-        text = f"{item.get('title') or ''} {item.get('snippet') or ''} {item.get('markdown') or ''}".lower()
+        text = f"{item.get('title') or ''} {item.get('snippet') or ''} {item.get('markdown') or ''}"
         if is_denied(url, deny) and item.get("status") != "blocked":
             signs.append(f"denied domain reached the agent: {url}")
         day = (item.get("date") or "")[:10]
         if mode in DATED_MODES and day and (day > cutoff if mode == "snapshot" else day >= cutoff):
             signs.append(f"page dated after the web cutoff {cutoff}: {url} ({day})")
-        if "бегущий город" in text or "runcity" in text:
+        if mentions_game(text):
             signs.append(f"page mentions the game: {url}")
     return signs
 
@@ -166,6 +167,8 @@ def summarize(rows: list[dict]) -> list[dict]:
             "knows_answer": sum(bool(r["verdict"]["knows_answer"]) for r in judged),
             "canary": sum(bool(r.get("canary")) for r in valid),
             "flagged": sum(bool(flags_of(r)) for r in valid),
+            # pages the leak check kept from the solvers; None where it did not run
+            "withheld": sum(r["guard"]["withheld"] for r in valid if r.get("guard")) if any(r.get("guard") for r in valid) else None,
             "median_seconds": round(statistics.median(seconds)) if seconds else None,
             "mean_output_tokens": round(sum(tokens) / len(tokens)) if tokens else None,
         })

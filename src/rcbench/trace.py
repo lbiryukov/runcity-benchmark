@@ -27,7 +27,7 @@ ALLOWED = {
                "mcp__rcbench__submit_answer", HANDBACK},
     "judge": {"mcp__rcjudge__get_case", "mcp__rcjudge__submit_verdict", HANDBACK},
 }
-PROMPT = {"solver": "Task id: {id}", "judge": "Case id: {id}"}
+PROMPT = {"solver": "Номер задачи: {id}", "judge": "Номер дела: {id}"}    # in Russian, like the agents' instructions
 ID_ARGUMENT = {"solver": "task_id", "judge": "case_id"}
 SLIM_FORMAT = "rcbench-transcript-2"
 # What a kept line holds. Everything else on a line is the harness's bookkeeping.

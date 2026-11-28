@@ -46,6 +46,7 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 
 from . import grade as G
+from . import guard
 from . import manifest as M
 from . import trace
 from .errors import InfraError, PauseRun
@@ -65,16 +66,21 @@ RUN_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 SOLVER_AGENT = {"closed": "riddle-solver-offline", "dated": "riddle-solver", "snapshot": "riddle-solver",
                 "live": "riddle-solver"}
 WEB_TOOLS = ("web_search", "read_pages")
+# Everything a subagent reads from the tools is in Russian, as the tasks are: notes, refusals, tool descriptions.
 WEB_NOTE = {
-    "snapshot": "web_search and read_pages show the internet as it was on {date}, before the game; nothing later exists there.",
-    "dated": "web_search returns only pages published before {date}; the game was played later. read_pages opens only "
-             "pages that your own searches returned, so search for a page before you read it; Wikipedia is the "
-             "exception, any of its pages can be read by address.",
-    "live": "web_search and read_pages use the current internet.",
-    "closed": "There is no web access for this task. Rely on what you know.",
+    "snapshot": "web_search и read_pages показывают интернет таким, каким он был {date}, до игры; ничего более "
+                "позднего там нет.",
+    "dated": "web_search возвращает только страницы, опубликованные раньше {date}; игра прошла позже. read_pages "
+             "открывает только страницы, которые вернул твой собственный поиск, поэтому сначала найди страницу, "
+             "потом читай. Исключение — Википедия: её страницы открываются по адресу.",
+    "live": "web_search и read_pages работают с сегодняшним интернетом.",
+    "closed": "У этой задачи нет доступа в интернет. Опирайся на то, что знаешь.",
 }
-STOP = ("The web tools are unavailable right now, and this is not something you can fix. Stop here and do not "
-        "submit an answer: this task will be run again later.")
+STOP = ("Веб-инструменты сейчас недоступны, и исправить это ты не можешь. Остановись и не сдавай ответ: эту "
+        "задачу запустят заново позже.")
+NO_WEB = "У этой задачи нет доступа в интернет. Сдай лучший ответ, какой можешь."
+NO_CALLS_LEFT = "Веб-вызовы для этой задачи закончились. Сдай лучший ответ, какой можешь."
+NOTHING_TO_JUDGE = "По этому номеру ответ не сдан; судить нечего."
 INTERRUPTED_BEFORE_PAUSE = 3   # this many ids interrupted and waiting means the web is down, not one request
 PROMPT_FILES = (".claude/agents/riddle-solver.md", ".claude/agents/riddle-solver-offline.md",
                 ".claude/agents/riddle-judge.md", ".claude/skills/run-benchmark/SKILL.md")
@@ -95,7 +101,8 @@ def _prompts(home: Path) -> dict:
                 tools[f"{module.server.name}.{name}"] = inspect.getdoc(getattr(module, name))
     except ImportError:          # the mcp package is only needed where the servers run
         pass
-    return {"files": files, "launch": dict(trace.PROMPT), "tools": tools, "judge_rubric": RUBRIC}
+    return {"files": files, "launch": dict(trace.PROMPT), "tools": tools, "judge_rubric": RUBRIC,
+            "guard": {"prompt": guard.PROMPT, "version": guard.VERSION, "effort": guard.EFFORT}}
 
 
 def split_id(solver_id: str) -> tuple[str | None, str, str]:
@@ -104,7 +111,7 @@ def split_id(solver_id: str) -> tuple[str | None, str, str]:
     if parts[0] in ARMS and len(parts) > 1:
         return None, parts[0], "/".join(parts[1:])
     if len(parts) < 3 or parts[1] not in ARMS or not RUN_ID.fullmatch(parts[0]):
-        raise ToolError(f"unknown id {solver_id!r}")
+        raise ToolError(f"неизвестный номер {solver_id!r}")
     return parts[0], parts[1], "/".join(parts[2:])
 
 
@@ -116,9 +123,12 @@ def local_name(solver_id: str) -> str:
 
 def start_run(home: Path, task_files: list[Path], model: str, arms: tuple[str, ...] = ("closed", "snapshot"),
               limit: int | None = None, margin_days: int = 1, quota: int | None = None, max_requests: int = 100,
-              with_images: bool = False, allow_old_games: bool = False, effort: str = "xhigh") -> dict:
+              with_images: bool = False, allow_old_games: bool = False, effort: str = "xhigh",
+              guard_mode: str = "model", guard_model: str = guard.DEFAULT_MODEL) -> dict:
     if effort not in EFFORTS:
         raise ValueError(f"effort must be one of {EFFORTS}")
+    if guard_mode not in guard.MODES:
+        raise ValueError(f"guard must be one of {guard.MODES}")
     if margin_days < MIN_MARGIN_DAYS:
         raise ValueError(f"the web must be cut off at least {MIN_MARGIN_DAYS} day before the game; "
                          f"margin_days={margin_days} is not allowed")
@@ -143,7 +153,9 @@ def start_run(home: Path, task_files: list[Path], model: str, arms: tuple[str, .
     files = {str(Path(f).resolve()): M.sha256_file(Path(f)) for f in task_files}
     config = {"model": model, "effort": effort, "arms": list(arms), "margin_days": margin_days,
               "max_requests": max_requests, "with_images": with_images, "allow_old_games": allow_old_games,
-              "limit": limit, "judge_model": "opus (pinned in .claude/agents/riddle-judge.md)"}
+              "limit": limit, "judge_model": "opus (pinned in .claude/agents/riddle-judge.md)",
+              # what keeps the game's own pages from the solvers of the snapshot and dated arms
+              "guard": guard_mode, "guard_model": guard_model if guard_mode == "model" else None}
     run = {"schema": SCHEMA, "run_id": run_id, "run_dir": str(run_dir), "created_at": M.now(), "started_at": time.time(),
            "status": "running", **config, "quota": quota,
            "config": config, "config_sha": M.fingerprint(config, code, prompts, files),
@@ -166,8 +178,8 @@ class Session:
     """Tool handlers. The run is found from the id of each call and its file is re-read every time, so one
     server serves any number of runs, and none of them through shared state."""
 
-    def __init__(self, home: Path, client=None):
-        self.home, self._client = home, client
+    def __init__(self, home: Path, client=None, checker=None):
+        self.home, self._client, self._checker = home, client, checker
 
     # --- run state -------------------------------------------------------------------------
 
@@ -177,7 +189,7 @@ class Session:
         if run_id is not None:
             own = self.home / "runs" / run_id / "run.json"
             if not RUN_ID.fullmatch(run_id) or not own.exists():
-                raise ToolError(f"unknown run {run_id!r}")
+                raise ToolError(f"неизвестный номер: запуска {run_id!r} нет")
             return json.loads(own.read_text(encoding="utf-8"))
         path = self.home / RUN_FILE
         if not path.exists():
@@ -191,12 +203,12 @@ class Session:
         run_id, arm, task_id = split_id(solver_id)
         run = self.run(run_id)
         if solver_id not in run["solver_ids"]:
-            raise ToolError(f"unknown id {solver_id!r}")
+            raise ToolError(f"неизвестный номер {solver_id!r}")
         return run, arm, self.task(run, solver_id)[1]
 
     def task(self, run: dict, solver_id: str) -> tuple[str, Task]:
         if solver_id not in run["solver_ids"]:
-            raise ToolError(f"unknown id {solver_id!r}")
+            raise ToolError(f"неизвестный номер {solver_id!r}")
         _, arm, task_id = split_id(solver_id)
         return arm, next(t for f in run["task_files"] for t in load_tasks(Path(f)) if t.id == task_id)
 
@@ -275,18 +287,18 @@ class Session:
 
     def _get_task(self, run: dict, solver_id: str, arm: str, task: Task) -> dict:
         day = self._cutoff(run, task).date().isoformat() if arm != "closed" else None
-        return {"task_id": solver_id, "game": task.event_title, "web": WEB_NOTE[arm].format(date=day),
+        return {"task_id": solver_id, "game": task.event_title, "city": task.city, "web": WEB_NOTE[arm].format(date=day),
                 "checkpoint_text": task.description, "on_site_question": task.question,
                 "web_calls_allowed": 0 if arm == "closed" else _max_requests(run)}
 
     def _web(self, run: dict, solver_id: str, arm: str, task: Task, tool: str, **args) -> list[dict]:
         if arm == "closed":
-            raise ToolError("There is no web access for this task. Submit your best answer.")
+            raise ToolError(NO_WEB)
         if self.stored(run, "interrupted", solver_id):
             raise ToolError(STOP)
         used = sum(1 for c in self.calls(run, solver_id) if c["tool"] in WEB_TOOLS and not c["error"])
         if used >= _max_requests(run):
-            raise ToolError("No web calls left for this task. Submit your best answer.")
+            raise ToolError(NO_CALLS_LEFT)
         cutoff = self._cutoff(run, task)
         snapshot = cutoff if arm == "snapshot" else None
         if snapshot and datetime.now(timezone.utc) - snapshot > SNAPSHOT_WINDOW:
@@ -302,17 +314,32 @@ class Session:
         stamp = {"cutoff": tm.cutoff.isoformat()} if tm.cutoff else {}   # what the request was actually limited to
         if tool == "web_search":
             output = tm.search(**args)
-            self._more = {"cached": tm.last_from_cache, **stamp}
+            more = {"cached": tm.last_from_cache, **stamp}
             if tm.cutoff:
-                self._more["dropped_by_date"] = tm.last_dropped
-            return output
-        found = None
-        if arm == "dated":      # a page may be read only if one of this solver's dated searches returned it
-            found = {r["url"] for c in self.calls(run, solver_id) if c["tool"] == "web_search" and not c["error"]
-                     for r in c["output"]}
-        output = tm.read(**args, only=found)
-        self._more = {"cached": tm.last_from_cache, **stamp}
+                more["dropped_by_date"] = tm.last_dropped
+        else:
+            found = None
+            if arm == "dated":      # a page may be read only if one of this solver's dated searches returned it
+                found = {r["url"] for c in self.calls(run, solver_id) if c["tool"] == "web_search" and not c["error"]
+                         for r in c["output"]}
+            output = tm.read(**args, only=found)
+            more = {"cached": tm.last_from_cache, **stamp}
+        # Pages that give the game away are taken out before the solver sees them. A run from before this
+        # check existed has no setting for it and goes on as it was started.
+        mode = run.get("guard", "off") if arm in guard.GUARDED_ARMS else "off"
+        if mode != "off":
+            output, report = guard.screen(task, tool, output, mode, self.home / "data" / "cache", self._check_with(run))
+            more["guard"] = report
+        self._more = more
         return output
+
+    def _check_with(self, run: dict):
+        """The checking model of this run; built on first use, and only for a run that asks for one."""
+        if run.get("guard") != "model":
+            return None
+        if self._checker is None:
+            self._checker = guard.HeadlessClaude(run.get("guard_model") or guard.DEFAULT_MODEL)
+        return self._checker
 
     def _web_search(self, run: dict, solver_id: str, arm: str, task: Task, queries: list[str]) -> list[dict]:
         return self._web(run, solver_id, arm, task, "web_search", queries=queries)
@@ -323,12 +350,12 @@ class Session:
     def _submit_answer(self, run: dict, solver_id: str, arm: str, task: Task, place: str, reasoning: str,
                        onsite_answer: str = "") -> str:
         if self.stored(run, "interrupted", solver_id):
-            raise ToolError("This task was interrupted by an infrastructure failure and will be run again. "
-                            "No answer is recorded.")
+            raise ToolError("Эта задача прервана из-за сбоя инфраструктуры и будет запущена заново. "
+                            "Ответ не записан.")
         if self.stored(run, "answers", solver_id):
-            raise ToolError("An answer for this task is already recorded.")
+            raise ToolError("Ответ на эту задачу уже записан.")
         if not place.strip() or not reasoning.strip():
-            raise ToolError("Both place and reasoning are needed; submit again.")
+            raise ToolError("Нужны и place, и reasoning; сдай ответ ещё раз.")
         self._store(run, "answers", solver_id, {"place": place, "reasoning": reasoning,
                                                 "onsite_answer": (onsite_answer or "").strip(), "at": M.now()})
         return "recorded"
@@ -340,7 +367,7 @@ class Session:
         run, arm, task = self.locate(case_id)
         answer = self.stored(run, "answers", case_id)
         if not answer:
-            raise ToolError("No answer was submitted for this id; there is nothing to judge.")
+            raise ToolError(NOTHING_TO_JUDGE)
         trail = [{"tool": c["tool"], "input": c["input"],
                   "results": [{"title": r.get("title"), "url": r.get("url")} for r in c["output"]]}
                  for c in self.calls(run, case_id) if c["tool"] in WEB_TOOLS and not c["error"]]
@@ -349,11 +376,11 @@ class Session:
     def submit_verdict(self, case_id: str, place: str, reasoning: str, knows_answer: bool, comment: str) -> str:
         run, _, _ = self.locate(case_id)
         if not self.stored(run, "answers", case_id):
-            raise ToolError("No answer was submitted for this id; there is nothing to judge.")
+            raise ToolError(NOTHING_TO_JUDGE)
         if self.stored(run, "verdicts", case_id):
-            raise ToolError("A verdict for this case is already recorded.")
+            raise ToolError("Вердикт по этому делу уже записан.")
         if place not in PLACE_VERDICTS or reasoning not in REASONING_VERDICTS:
-            raise ToolError(f"place must be one of {PLACE_VERDICTS} and reasoning one of {REASONING_VERDICTS}")
+            raise ToolError(f"place должно быть одним из {PLACE_VERDICTS}, reasoning — одним из {REASONING_VERDICTS}")
         self._store(run, "verdicts", case_id, {"place": place, "reasoning": reasoning,
                                                "knows_answer": bool(knows_answer), "comment": comment, "at": M.now()})
         return "recorded"
@@ -455,7 +482,24 @@ def _step(call: dict, task: Task, arm: str) -> dict:
         step["results"] = [{k: item[k] for k in ("url", "title", "date", "last_updated", "status") if item.get(k) is not None}
                            for item in call["output"]]
         step["signs"] = G.leak_signs(call["output"], task, arm, cutoff=call.get("cutoff"))
+    if call.get("guard"):       # what the leak check did on this call; the reasons are in the call log
+        report = call["guard"]
+        step["guard"] = {**{k: report[k] for k in ("mode", "checked", "cached", "calls") if k in report},
+                         "withheld": [{"url": w["url"], "by": w["by"]} for w in report["withheld"]]}
     return step
+
+
+def _guard_total(run: dict, arm: str, calls: list[dict]) -> dict | None:
+    """What the leak check did for one solver: pages withheld, requests to the checking model and their cost."""
+    if arm not in guard.GUARDED_ARMS or run.get("guard", "off") == "off":
+        return None
+    reports = [c["guard"] for c in calls if c.get("guard")]
+    total = {"mode": run["guard"], "model": run.get("guard_model"),
+             "withheld": sum(len(r["withheld"]) for r in reports)}
+    for name in ("checked", "cached", "calls", "seconds", "input_tokens", "output_tokens"):
+        total[name] = round(sum(r.get(name, 0) for r in reports), 1)
+    total["models"] = sorted({m for r in reports for m in r.get("models", [])})
+    return total
 
 
 def _seconds(calls: list[dict]) -> float | None:
@@ -510,6 +554,7 @@ def finish_run(home: Path, transcripts_root: Path | None = None, run_dir: Path |
                "turns": solver.get("turns"),
                **{name: solver.get(name) for name in (*trace.TOKENS.values(), "thinking_tokens")},
                "calls": str(session._path(run, "calls", solver_id).relative_to(run_dir)) if calls else None,
+               "guard": _guard_total(run, arm, calls),
                "transcript": [_step(c, task, arm) for c in calls],
                "trace": {role: traces[solver_id][role] for role in ("solver", "judge")},
                "human_rate": task.human_rate, "human_taken": task.human_taken, "human_teams": task.human_teams}
