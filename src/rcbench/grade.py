@@ -1,30 +1,24 @@
-"""Distance, memory canary, leak audit and the summary. No model calls here: the verdict comes from the judge.
+"""Memory canary, leak audit and the summary. No model calls here: the verdict comes from the judge.
 
-What decides a task is the judge's verdict on the place. The distance to the checkpoint is kept as a second,
-independent measurement and as a cross-check on the judge.
+What decides a task is the judge's verdict on the place the solver named. Nothing here looks at a map:
+solvers are not asked for coordinates and no distance is measured.
 """
 from __future__ import annotations
 
-import math
 import re
 import statistics
 from collections import defaultdict
 
-from .tasks import Task
+from .guard import mentions_game
+from .tasks import Task, latest_cutoff
 from .timemachine import is_denied
 
-RADII_M = (100, 300)
 # The task was not carried out, so it is neither solved nor failed and stays out of every rate.
 NOT_SCORED = {"infra_error", "out_of_window", "not_started"}
 PHOTO_TASK = {"фото", "селфи", "photo", "selfie"}   # "send a team photo": nothing to know in advance
-FAR_M, NEAR_M = 1000, 100                           # judge says correct but farther / wrong but nearer: look at it
-
-
-def haversine_m(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
-    r = 6_371_000.0
-    p1, p2 = math.radians(lat1), math.radians(lat2)
-    a = math.sin((p2 - p1) / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(math.radians(lon2 - lon1) / 2) ** 2
-    return 2 * r * math.asin(math.sqrt(a))
+DATED_MODES = {"snapshot", "dated"}                 # arms whose web must not reach past the game
+# Flags that results written by earlier versions may carry and that no longer mean anything.
+RETIRED_FLAGS = ("judge and distance disagree",)
 
 
 def _tokens(text: str) -> list[str]:
@@ -68,29 +62,28 @@ def canary(answer: dict | None, task: Task) -> str | None:
 
 
 def grade(result: dict, task: Task) -> dict:
-    """Distance from the submitted point to the checkpoint, where a point was submitted, and the canary.
+    """What the program itself can tell about an answer: the canary. The score is the judge's verdict."""
+    return {"canary": canary(result.get("answer"), task)}
 
-    The distance is side information: the score is the judge's verdict.
+
+def leak_signs(output: list[dict], task: Task, mode: str, deny: tuple[str, ...] = ("runcity.org",),
+               cutoff: str | None = None) -> list[str]:
+    """Signs in one tool output that the agent may have been shown the answer rather than left to solve the riddle.
+
+    `cutoff` is the day the web was cut off at for this call; without it, the latest day allowed for the game.
+    A snapshot may hold a page dated on its own day (a date carries no time zone); a dated search may not.
     """
-    ans = result.get("answer")
-    out = {"distance_m": None, **{f"hit_{r}": False for r in RADII_M}, "canary": canary(ans, task)}
-    if ans and ans.get("lat") is not None:
-        d = haversine_m(ans["lat"], ans["lon"], task.lat, task.lon)
-        out.update({"distance_m": round(d, 1), **{f"hit_{r}": d <= r for r in RADII_M}})
-    return out
-
-
-def leak_signs(output: list[dict], task: Task, mode: str, deny: tuple[str, ...] = ("runcity.org",)) -> list[str]:
-    """Signs in one tool output that the agent may have been shown the answer rather than left to solve the riddle."""
     signs: list[str] = []
+    cutoff = cutoff or latest_cutoff(task.event_date).isoformat()
     for item in output:
         url = item.get("url") or ""
-        text = f"{item.get('title') or ''} {item.get('snippet') or ''} {item.get('markdown') or ''}".lower()
+        text = f"{item.get('title') or ''} {item.get('snippet') or ''} {item.get('markdown') or ''}"
         if is_denied(url, deny) and item.get("status") != "blocked":
             signs.append(f"denied domain reached the agent: {url}")
-        if (item.get("date") or "") > task.event_date and mode == "snapshot":
-            signs.append(f"page dated after the game: {url} ({item['date']})")
-        if "бегущий город" in text or "runcity" in text:
+        day = (item.get("date") or "")[:10]
+        if mode in DATED_MODES and day and (day > cutoff if mode == "snapshot" else day >= cutoff):
+            signs.append(f"page dated after the web cutoff {cutoff}: {url} ({day})")
+        if mentions_game(text):
             signs.append(f"page mentions the game: {url}")
     return signs
 
@@ -98,23 +91,33 @@ def leak_signs(output: list[dict], task: Task, mode: str, deny: tuple[str, ...] 
 def audit(result: dict, task: Task, deny: tuple[str, ...] = ("runcity.org",)) -> list[str]:
     """Everything about a finished task that asks for a human look before its verdict is trusted."""
     flags: list[str] = []
+    mode = result.get("mode")
     for step in result.get("transcript", []):
-        if "signs" in step:                              # API mode keeps the signs, not the page bodies
+        if "signs" in step:                              # the row keeps the signs, not the page bodies
             flags += step["signs"]
-        elif isinstance(step.get("output"), list):       # subscription mode keeps the tool output itself
-            flags += leak_signs(step["output"], task, result.get("mode"), deny)
+        elif isinstance(step.get("output"), list):       # a row from before that: the tool output itself
+            flags += leak_signs(step["output"], task, mode, deny, result.get("snapshot"))
+    if mode in DATED_MODES:
+        # The web a solver saw must end at least a day before the game. The cutoff is checked when a run is
+        # opened and again before every request; this reads what was actually recorded, per task and per call.
+        limit = latest_cutoff(task.event_date).isoformat()
+        used = {result.get("snapshot")} | {step.get("cutoff") for step in result.get("transcript", [])}
+        for cutoff in sorted(c for c in used if c and c > limit):
+            flags.append(f"the web cutoff {cutoff} is not at least one day before the game ({task.event_date})")
+        if "snapshot" in result and not result["snapshot"]:
+            flags.append(f"the web cutoff of this {mode} task is not recorded")
     if result.get("canary"):
         flags.append(f"canary: the solver stated the on-site answer ({result['canary']})")
-    place, d = (result.get("verdict") or {}).get("place"), result.get("distance_m")
-    if place == "correct" and d is not None and d > FAR_M:
-        flags.append(f"judge and distance disagree: correct, but {round(d)} m from the checkpoint")
-    if place == "wrong" and d is not None and d <= NEAR_M:
-        flags.append(f"judge and distance disagree: wrong, but {round(d)} m from the checkpoint")
     if result.get("tool_errors"):
         flags.append(f"web tool calls rejected by the API: {result['tool_errors']}")
     if result.get("unexpected_blocks"):
         flags.append(f"response blocks no client tool produces: {sorted(set(result['unexpected_blocks']))}")
     return sorted(set(flags))
+
+
+def flags_of(row: dict) -> list[str]:
+    """A row's flags that still stand. Rows written when distance was measured carry flags about it."""
+    return [f for f in row.get("flags") or [] if not f.startswith(RETIRED_FLAGS)]
 
 
 def latest(rows: list[dict]) -> list[dict]:
@@ -126,7 +129,7 @@ def latest(rows: list[dict]) -> list[dict]:
 
 
 def summarize(rows: list[dict]) -> list[dict]:
-    """One line per (model, mode).
+    """One line per (model, effort, mode).
 
     place_correct = correct / graded, where graded = tasks − infra − ungraded:
       infra     the task was not carried out (infrastructure failure, solver never started, game outside the
@@ -135,39 +138,38 @@ def summarize(rows: list[dict]) -> list[dict]:
     Everything else is in the denominator: a task with no answer is a failure, and so is one whose solver
     called a tool outside the benchmark's own (status `invalid`), whatever the judge said. place_partial and
     reasoning_matches use the same denominator. score_clean is place_correct without flagged tasks. `human` is
-    the mean share of teams credited with the same checkpoints on the day. A group without any verdict falls
-    back to distance hits.
+    the mean share of teams credited with the same checkpoints on the day. `median_seconds` and
+    `mean_output_tokens` are what a solver spent on one riddle; output tokens include its reasoning.
     """
     groups: dict[tuple, list[dict]] = defaultdict(list)
     for row in latest(rows):
-        groups[(row["model"], row["mode"])].append(row)
+        groups[(row["model"], row.get("effort") or "", row["mode"])].append(row)
     out = []
-    for (model, mode), g in sorted(groups.items()):
+    for (model, effort, mode), g in sorted(groups.items()):
         valid = [r for r in g if r.get("status") not in NOT_SCORED]
         void = lambda r: r.get("status") == "invalid"      # the solver used a tool it must not have: a failure
         place = lambda r: None if void(r) else (r.get("verdict") or {}).get("place")
         judged = [r for r in valid if place(r)]
         graded = [r for r in valid if place(r) or not r.get("answer") or void(r)]
-        clean = [r for r in graded if not r.get("flags")]
-        dists = [r["distance_m"] for r in valid if r.get("distance_m") is not None]
+        clean = [r for r in graded if not flags_of(r)]
         human = [r["human_rate"] for r in graded if r.get("human_rate") is not None]
+        seconds = [r["seconds"] for r in valid if r.get("seconds") is not None]
+        tokens = [r["output_tokens"] for r in valid if r.get("output_tokens")]
         share = lambda n, whole: n / len(whole) if whole else None
-        line = {"model": model, "mode": mode, "tasks": len(g), "infra": len(g) - len(valid),
-                "ungraded": len(valid) - len(graded), "graded": len(graded)}
-        answered = [r for r in valid if r.get("answer") and not void(r)]
-        if judged or not answered:      # only a group with answers and not one verdict is reported by distance
-            line.update({
-                "place_correct": share(sum(place(r) == "correct" for r in graded), graded),
-                "place_partial": share(sum(place(r) == "partial" for r in graded), graded),
-                "reasoning_matches": share(sum(r["verdict"]["reasoning"] == "matches" for r in judged), graded),
-                "score_clean": share(sum(place(r) == "correct" for r in clean), clean),
-                "human": sum(human) / len(human) if human else None,
-                "knows_answer": sum(bool(r["verdict"]["knows_answer"]) for r in judged),
-            })
-        else:
-            line.update({f"hit_{r}": share(sum(bool(x.get(f"hit_{r}")) for x in valid), valid) for r in RADII_M})
-        line.update({"canary": sum(bool(r.get("canary")) for r in valid),
-                     "median_m": round(statistics.median(dists)) if dists else None,
-                     "flagged": sum(bool(r.get("flags")) for r in valid)})
-        out.append(line)
+        out.append({
+            "model": model, "effort": effort or None, "mode": mode, "tasks": len(g), "infra": len(g) - len(valid),
+            "ungraded": len(valid) - len(graded), "graded": len(graded),
+            "place_correct": share(sum(place(r) == "correct" for r in graded), graded),
+            "place_partial": share(sum(place(r) == "partial" for r in graded), graded),
+            "reasoning_matches": share(sum(r["verdict"]["reasoning"] == "matches" for r in judged), graded),
+            "score_clean": share(sum(place(r) == "correct" for r in clean), clean),
+            "human": sum(human) / len(human) if human else None,
+            "knows_answer": sum(bool(r["verdict"]["knows_answer"]) for r in judged),
+            "canary": sum(bool(r.get("canary")) for r in valid),
+            "flagged": sum(bool(flags_of(r)) for r in valid),
+            # pages the leak check kept from the solvers; None where it did not run
+            "withheld": sum(r["guard"]["withheld"] for r in valid if r.get("guard")) if any(r.get("guard") for r in valid) else None,
+            "median_seconds": round(statistics.median(seconds)) if seconds else None,
+            "mean_output_tokens": round(sum(tokens) / len(tokens)) if tokens else None,
+        })
     return out

@@ -119,8 +119,9 @@ def select(tasks: list[Task], mode: str, margin_days: int = 1, limit: int | None
     so its result says nothing about solving. The cutoff is required: without it nothing is selected.
 
     Guardrail: the web snapshot reaches 365 days back. An older game has no snapshot arm at all, and a closed
-    or live result for it means nothing without one, so such games are refused in every mode;
-    `allow_old_games` lets them through for closed and live only.
+    or live result for it means nothing without an arm that searches the web as it was, so such games are
+    refused in those modes; `allow_old_games` lets them through for closed and live only. The `dated` mode
+    filters by publication date, which has no such window, so it takes games of any age.
     """
     if not model_cutoff:
         raise ValueError("GUARDRAIL: the model's knowledge cutoff is not given (--model-cutoff YYYY-MM-DD); "
@@ -147,7 +148,7 @@ def select(tasks: list[Task], mode: str, margin_days: int = 1, limit: int | None
     now = datetime.now(timezone.utc)
     too_old = [t for t in picked if now - t.snapshot_as_of(margin_days) > SNAPSHOT_WINDOW]
     not_yet = [t for t in picked if t.snapshot_as_of(margin_days) > now]
-    if too_old and (mode == "snapshot" or not allow_old_games):
+    if too_old and (mode == "snapshot" or (mode != "dated" and not allow_old_games)):
         games = sorted({f"{t.event} ({t.event_date})" for t in too_old})
         notes.append(f"GUARDRAIL: {len(too_old)} tasks left out, their games are more than 365 days back and "
                      f"cannot be processed correctly: {', '.join(games)}")
@@ -156,7 +157,7 @@ def select(tasks: list[Task], mode: str, margin_days: int = 1, limit: int | None
     if not_yet:
         excluded["snapshot date is in the future"] = len(not_yet)
         picked = [t for t in picked if t not in not_yet]
-    for event in sorted({t.event for t in picked}):
+    for event in sorted({t.event for t in picked} if mode != "dated" else ()):
         left = min((SNAPSHOT_WINDOW - (now - t.snapshot_as_of(margin_days))).days for t in picked if t.event == event)
         if 0 <= left <= WINDOW_WARNING_DAYS:
             notes.append(f"WARNING: {event} leaves the 365-day snapshot window in {left} days; finish its runs before that")

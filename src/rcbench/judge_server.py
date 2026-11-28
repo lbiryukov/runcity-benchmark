@@ -14,13 +14,14 @@ from .subscription import Session, ToolError
 HOME = Path(os.environ.get("RCBENCH_HOME") or Path(__file__).resolve().parents[2])
 session = Session(HOME)
 lock = threading.Lock()
-server = MCPServer("rcjudge", instructions="Tools for judging one solved Running City riddle. Start with get_case.")
+# What the judge reads (the server's note, the tool descriptions) is in Russian, as the tasks are.
+server = MCPServer("rcjudge", instructions="Инструменты для оценки одной решённой загадки «Бегущего города». Начни с get_case.")
 
 
 @server.tool()
 def get_case(case_id: str) -> dict:
-    """Get one case to judge: the checkpoint text, the organisers' key (their explanation of the riddle
-    and the on-site answers), and what the solver submitted and searched for."""
+    """Получить одно дело для оценки: текст КП, город игры, ключ организаторов (их объяснение загадки
+    и ответы на вопрос на месте) и то, что сдал и искал решатель."""
     with lock:
         try:
             return session.get_case(case_id)
@@ -32,12 +33,12 @@ def get_case(case_id: str) -> dict:
 def submit_verdict(case_id: str, place: Literal["correct", "partial", "wrong"],
                    reasoning: Literal["matches", "partial", "different", "none"],
                    knows_answer: bool, comment: str) -> str:
-    """Record the verdict, once.
+    """Записать вердикт, один раз.
 
-    place: did the solver name the place the organisers encoded.
-    reasoning: how the solver's path compares with the organisers' explanation.
-    knows_answer: the answer looks recalled or looked up rather than worked out.
-    comment: two or three sentences in Russian on what decided the verdict.
+    place: назвал ли решатель место, которое загадали организаторы.
+    reasoning: как путь решателя соотносится с объяснением организаторов.
+    knows_answer: ответ похож на вспомненный или подсмотренный, а не выведенный.
+    comment: два-три предложения по-русски о том, что решило вердикт.
     """
     with lock:
         try:

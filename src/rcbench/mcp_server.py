@@ -2,6 +2,9 @@
 
 The judge's tools are served by judge_server.py, a separate server, so that a solver allowed
 `mcp__rcbench__*` cannot reach the answer key.
+
+The server holds no notion of a current run: every call names its task id, the id names its run,
+and the call is carried out in that run's directory.
 """
 from __future__ import annotations
 
@@ -17,7 +20,8 @@ from .subscription import Session, ToolError
 HOME = Path(os.environ.get("RCBENCH_HOME") or Path(__file__).resolve().parents[2])
 session = Session(HOME)
 lock = threading.Lock()  # budgets are counted from the call log, so calls must not interleave
-server = MCPServer("rcbench", instructions="Tools for solving one Running City riddle. Start with get_task.")
+# What the solver reads (the server's note, the tool descriptions) is in Russian, as the tasks are.
+server = MCPServer("rcbench", instructions="Инструменты для решения одной загадки «Бегущего города». Начни с get_task.")
 
 
 def call(tool: str, task_id: str, **args):
@@ -31,41 +35,42 @@ def call(tool: str, task_id: str, **args):
 
 @server.tool()
 def get_task(task_id: str) -> dict:
-    """Get the riddle for a task id: the checkpoint text given to participants, the on-site question,
-    what the web tools can see in this run, and how many web calls (searches and page reads together)
-    are allowed."""
+    """Получить загадку по номеру задачи: текст КП, который получили участники, вопрос, который задают
+    на месте, город игры, есть ли у задачи доступ в интернет и что он видит, и сколько веб-вызовов
+    разрешено (поиски и чтения страниц считаются вместе)."""
     return call("get_task", task_id)
 
 
 @server.tool()
 def web_search(task_id: str, queries: list[str]) -> list[dict]:
-    """Search the web. Send up to 5 queries in one call: a call costs the same whatever the number of
-    queries, and calls are limited, so group related queries. Returns title, url, snippet, date."""
+    """Поиск в интернете. В одном вызове можно отправить до 5 запросов: вызов стоит одинаково при любом
+    их числе, а число вызовов ограничено, поэтому объединяй близкие запросы. Возвращает заголовок,
+    адрес, фрагмент и даты публикации и последнего обновления страницы, если они известны."""
     return call("web_search", task_id, queries=queries)
 
 
 @server.tool()
 def read_pages(task_id: str, urls: list[str]) -> list[dict]:
-    """Read the text of web pages by URL. Send several URLs in one call; calls are limited.
-    A page with no stored copy comes back with status no_content."""
+    """Прочитать текст веб-страниц по адресам. Отправляй несколько адресов в одном вызове: число вызовов
+    ограничено. Страница, которую нельзя показать, возвращается со статусом вместо текста: no_content
+    (сохранённой копии нет), blocked (адрес запрещён) или not_in_your_search_results (в этой задаче
+    открываются только страницы, найденные её собственным поиском, и Википедия)."""
     return call("read_pages", task_id, urls=urls)
 
 
 @server.tool()
-def submit_answer(task_id: str, place: str, reasoning: str, lat: float | None = None, lon: float | None = None,
-                  onsite_answer: str = "") -> str:
-    """Give the final answer, once.
+def submit_answer(task_id: str, place: str, reasoning: str, onsite_answer: str = "") -> str:
+    """Сдать окончательный ответ, один раз.
 
-    place: the place the riddle encodes, named so that it cannot be confused with another: the name
-        of the place, the street and house or crossing, the landmark.
-    reasoning: how the checkpoint text leads to that place, clue by clue, including what you could
-        not explain. This is judged alongside the place.
-    lat, lon: coordinates of the spot in decimal degrees, if you can place it; leave both out otherwise.
-    onsite_answer: the answer to the on-site question, only if you actually know it or found it: the
-        answer alone, no explanation. Leave it out otherwise. It is not part of the score, so do not guess.
+    place: одно место, зашифрованное в загадке, названное так, чтобы его нельзя было спутать с другим:
+        название места, улица и дом или перекрёсток, ориентир.
+    reasoning: как текст КП ведёт к этому месту, подсказка за подсказкой, включая то, что не удалось
+        объяснить. Прямо скажи, установил ты место или сдаёшь догадку. Оценивается вместе с местом.
+    onsite_answer: ответ на вопрос, который задают на месте, только если ты действительно его знаешь
+        или нашёл: один ответ, без пояснений. Иначе не заполняй. В оценку он не входит, поэтому не
+        угадывай.
     """
-    return call("submit_answer", task_id, place=place, reasoning=reasoning, lat=lat, lon=lon,
-                onsite_answer=onsite_answer)
+    return call("submit_answer", task_id, place=place, reasoning=reasoning, onsite_answer=onsite_answer)
 
 
 TOOLS = ("get_task", "web_search", "read_pages", "submit_answer")

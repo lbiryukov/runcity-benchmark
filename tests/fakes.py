@@ -6,6 +6,7 @@ from types import SimpleNamespace as NS
 from rcbench.tasks import Task
 
 EVENT_DAY = (datetime.now(timezone.utc) - timedelta(days=40)).date().isoformat()
+BEFORE = (datetime.now(timezone.utc) - timedelta(days=60)).date().isoformat()     # a page from well before the game
 OLD_DAY = (datetime.now(timezone.utc) - timedelta(days=400)).date().isoformat()
 CUTOFF = (datetime.now(timezone.utc) - timedelta(days=500)).date().isoformat()   # before every test game
 
@@ -23,8 +24,8 @@ def use(name, **inp):
     return NS(type="tool_use", id=f"id_{name}", name=name, input=inp)
 
 
-def submit(place="Выдуманный мост", lat=52.5171, lon=13.4101, onsite_answer="", reasoning="мост из загадки"):
-    return use("submit_answer", place=place, reasoning=reasoning, lat=lat, lon=lon, onsite_answer=onsite_answer)
+def submit(place="Выдуманный мост", onsite_answer="", reasoning="мост из загадки"):
+    return use("submit_answer", place=place, reasoning=reasoning, onsite_answer=onsite_answer)
 
 
 def reply(stop, content):
@@ -47,14 +48,22 @@ class FakeClaude:
 
 
 class RoutedClaude:
-    """Plays both roles in an end-to-end run: the agent (one search, then an answer) and the judge."""
+    """Plays every role in an end-to-end run: the agent (one search, then an answer), the judge, and the
+    leak check, which calls a page a leak when its title says so."""
 
     def __init__(self, verdict="correct", fail_agent_calls=()):
-        self.agent_calls = self.judge_calls = 0
+        self.agent_calls = self.judge_calls = self.guard_calls = 0
         self.verdict, self.fail_agent_calls = verdict, set(fail_agent_calls)
         self.messages = NS(create=self._create)
 
     def _create(self, **kw):
+        from rcbench import guard
+        if kw.get("system") == guard.PROMPT:
+            self.guard_calls += 1
+            pages = json.loads(kw["messages"][0]["content"])["pages"]
+            text = json.dumps({"pages": [{"n": p["n"], "leak": "утечка" in (p["title"] or ""), "reason": "проверено"}
+                                         for p in pages]}, ensure_ascii=False)
+            return reply("end_turn", [NS(type="text", text=text)])
         if "format" in kw.get("output_config", {}):
             self.judge_calls += 1
             text = json.dumps({"comment": "то же место", "place": self.verdict, "reasoning": "matches",
@@ -76,9 +85,11 @@ class RoutedClaude:
 class FakeTM:
     deny = ("runcity.org",)
     last_from_cache = False
+    page_date = BEFORE
 
-    def __init__(self, snapshot=None, fail=None):
+    def __init__(self, snapshot=None, fail=None, published_before=None):
         self.snapshot_as_of, self.fail, self.calls = snapshot, fail, 0
+        self.published_before, self.read_only = published_before, None
 
     def _call(self):
         self.calls += 1
@@ -87,10 +98,11 @@ class FakeTM:
 
     def search(self, queries):
         self._call()
-        return [{"title": "t", "url": "https://example.org", "snippet": "s", "date": EVENT_DAY}]
+        return [{"title": "t", "url": "https://example.org", "snippet": "s", "date": self.page_date}]
 
-    def read(self, urls):
+    def read(self, urls, only=None):
         self._call()
+        self.read_only = only
         return [{"url": u, "status": "ok", "title": "t", "markdown": "отчёт об игре Бегущий город"} for u in urls]
 
 
@@ -104,8 +116,11 @@ class FakePerplexity:
         self.search_calls.append(kw)
         if self.fail:
             raise self.fail
-        return NS(results=[NS(title="ok", url="https://example.org/a", snippet="s", date="2026-01-01"),
-                           NS(title="leak", url="https://forum.runcity.org/t/1", snippet="answer", date=None)])
+        return NS(results=[NS(title="ok", url="https://example.org/a", snippet="s", date="2026-01-01", last_updated="2026-02-01"),
+                           NS(title="leak", url="https://forum.runcity.org/t/1", snippet="answer", date=None),
+                           NS(title="channel", url="https://t.me/s/runcity_official/347", snippet="answer", date="2025-01-01"),
+                           NS(title="undated", url="https://example.org/undated", snippet="s", date=None),
+                           NS(title="late", url="https://example.org/late", snippet="s", date="2099-01-01")])
 
     def _context(self, **kw):
         self.context_calls.append(kw)
