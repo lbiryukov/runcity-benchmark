@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import json
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, fields
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
@@ -23,13 +23,20 @@ class Task:
     lat: float
     lon: float
     image_urls: list[str] = field(default_factory=list)
-    has_video: bool = False
+    media: list[str] = field(default_factory=list)   # what the riddle needs besides its text, see filters.detect_media
+    duplicate_of: str = ""  # id of an earlier task with the same riddle or the same solution
     routes: list[str] = field(default_factory=list)  # categories that include this checkpoint
+    human_taken: int | None = None   # teams credited with this checkpoint, from the site's statistics page
+    human_teams: int | None = None   # teams that had it on their route
 
     def snapshot_as_of(self, margin_days: int = 1) -> datetime:
         """Cutoff for the web the agent may see: midnight UTC `margin_days` before the game."""
         day = date.fromisoformat(self.event_date) - timedelta(days=margin_days)
         return datetime(day.year, day.month, day.day, tzinfo=timezone.utc)
+
+    @property
+    def human_rate(self) -> float | None:
+        return self.human_taken / self.human_teams if self.human_teams else None
 
 
 def save_tasks(tasks: list[Task], path: Path) -> None:
@@ -40,5 +47,14 @@ def save_tasks(tasks: list[Task], path: Path) -> None:
 
 
 def load_tasks(path: Path) -> list[Task]:
+    known = {f.name for f in fields(Task)}
+    tasks = []
     with path.open(encoding="utf-8") as f:
-        return [Task(**json.loads(line)) for line in f if line.strip()]
+        for line in f:
+            if not line.strip():
+                continue
+            row = json.loads(line)
+            if row.get("has_video") and not row.get("media"):   # files written before `media` existed
+                row["media"] = ["video"]
+            tasks.append(Task(**{k: v for k, v in row.items() if k in known}))
+    return tasks

@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from rcbench.scrape import parse_categories, parse_event, parse_route
+from rcbench.scrape import parse_categories, parse_event, parse_route, parse_stats
 
 HTML = (Path(__file__).parent / "fixture_route.html").read_text(encoding="utf-8")
 
@@ -25,4 +25,16 @@ def test_route_parsing():
     assert riddle.explanation == "Загадан Выдуманный мост."
     assert (riddle.lat, riddle.lon) == (10.002, 20.002)
     assert riddle.image_urls == ["https://img.runcity.org/storage/0/aa/test.jpg"]
-    assert not riddle.has_video and video.has_video
+    assert riddle.media == ["image"] and video.media == ["video"] and addr.media == []
+
+
+STATS = """<table class="team-list"><tr><th>КП</th><th>Все</th><th><a href="../lion/">Лев</a></th></tr>
+<tr><td><a href="../cp700/">700</a></td><td>
+    69/74
+    (93%)
+</td><td> 44/46 (96%) </td></tr>
+<tr><td><a href="../cp701/">701</a></td><td> 9/28 (32%) </td><td></td></tr></table>"""
+
+
+def test_team_statistics():
+    assert parse_stats(STATS) == {"700": (69, 74), "701": (9, 28)}
