@@ -199,7 +199,16 @@ def test_subscription_commands_name_their_run(env, monkeypatch, capsys):
     out = sub("sub-status", f"runs/{run_dir.name}", "--transcripts", env.tmp / "none")
     assert "to_solve: 2" in out and "[riddle-solver-offline]" in out
     out = sub("sub-finish", f"runs/{run_dir.name}", "--transcripts", env.tmp / "none")
-    assert "NOT COMPLETE" in out and "not_started" in out
+    assert "NOT COMPLETE" in out and "not_started" in out and "subscription usage: no snapshots" in out
+
+    # usage snapshots go to the run that is named, not to whichever run was opened last
+    import time; time.sleep(1.1)
+    sub("sub-start", env.tasks_file, "--model", "haiku", "--offline")
+    windows = '{"five_hour": {"utilization": 0.10, "resetsAt": 2000000000}, "seven_day": {"utilization": 0.20, "resetsAt": 2000500000}}'
+    sub("sub-usage", windows, "--run", f"runs/{run_dir.name}", "--label", "start")
+    assert (run_dir / "usage.jsonl").exists()
+    other = next(p for p in (env.tmp / "runs").iterdir() if p != run_dir)
+    assert not (other / "usage.jsonl").exists()
 
 
 def test_a_new_run_starts_from_nothing_but_the_search_cache(env):
