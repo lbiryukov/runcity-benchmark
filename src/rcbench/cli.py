@@ -260,6 +260,28 @@ def cmd_sub_status(a: argparse.Namespace) -> None:
             print(f"  {i}")
     if state["to_retry"]:
         print("to_retry ids were cut short by infrastructure failures; `rcbench sub-resume` puts them back under to_solve.")
+    _print_usage(a.home)
+
+
+def _print_usage(home: Path) -> None:
+    from . import usage
+    from .subscription import Session
+    line = usage.describe(home / Session(home).run()["run_dir"])
+    print(line or "subscription usage: no snapshots recorded (`rcbench sub-usage`)")
+
+
+def cmd_sub_usage(a: argparse.Namespace) -> None:
+    from . import usage
+    from .subscription import Session
+    run_dir = a.home / Session(a.home).run()["run_dir"]
+    text = sys.stdin.read() if a.payload in (None, "-") else a.payload
+    try:
+        snap = usage.record(run_dir, text, a.label, a.observed_at)
+    except (ValueError, json.JSONDecodeError) as e:
+        raise SystemExit(f"not recorded: {e}")
+    print(f"recorded {a.label}: 5-hour {snap['five_hour']['utilization'] * 100:.0f}%, "
+          f"weekly {snap['seven_day']['utilization'] * 100:.0f}%")
+    print(usage.describe(run_dir))
 
 
 def cmd_sub_resume(a: argparse.Namespace) -> None:
@@ -303,6 +325,7 @@ def cmd_sub_finish(a: argparse.Namespace) -> None:
     if state["paused"] or left:
         print(f"NOT COMPLETE: {'paused: ' + state['paused'] + '; ' if state['paused'] else ''}still open: {left or 'nothing'}")
     print(f"-> {path}")
+    _print_usage(a.home)
     _print_summary(rows)
 
 
@@ -395,9 +418,15 @@ def main() -> None:
     si.add_argument("solver_id")
     si.add_argument("reason")
     si.set_defaults(func=cmd_sub_infra)
+    su = sub.add_parser("sub-usage", help="subscription mode: record the account's 5-hour and weekly usage for the open run")
+    su.add_argument("payload", nargs="?", help="JSON of a rate_limit_event (or its unifiedWindows); '-' or none: stdin")
+    su.add_argument("--label", choices=["start", "batch", "end"], default="batch",
+                    help="start: first snapshot of this session's work on the run (time before it is not counted)")
+    su.add_argument("--observed-at", help="created_at of the event the numbers come from")
+    su.set_defaults(func=cmd_sub_usage)
     sf = sub.add_parser("sub-finish", help="subscription mode: collect the open run into results.jsonl")
     sf.set_defaults(func=cmd_sub_finish)
-    for sp in (ss, st, sr, si, sf):
+    for sp in (ss, st, sr, si, su, sf):
         sp.add_argument("--home", type=Path, default=Path.cwd(), help="repository root (where data/ and runs/ live)")
     for sp in (st, sf):
         sp.add_argument("--transcripts", type=Path,
