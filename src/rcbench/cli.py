@@ -1,4 +1,4 @@
-"""rcbench scrape | run | report | review | sub-start | sub-status | sub-resume | sub-infra | sub-finish |
+"""rcbench scrape | run | report | html-report | review | sub-start | sub-status | sub-resume | sub-infra | sub-finish |
 slim-transcripts | check-perplexity"""
 from __future__ import annotations
 
@@ -259,6 +259,14 @@ def cmd_report(a: argparse.Namespace) -> None:
             print(f"flag {row['task_id']} ({row['mode']}): {flag}")
 
 
+def cmd_html_report(a: argparse.Namespace) -> None:
+    from .html_report import build
+    dirs = [p for given in a.runs for p in ([given] if (given / "results.jsonl").is_file()
+                                            else sorted(d for d in given.iterdir() if (d / "results.jsonl").is_file()))]
+    data = build(dirs, a.out)
+    print(f"{a.out}: {len(data['runs'])} runs, {len(data['tasks'])} riddles, {len(data['results'])} answers")
+
+
 def cmd_sub_start(a: argparse.Namespace) -> None:
     from .subscription import start_run
     arms = ["closed"] if a.offline else a.arms
@@ -492,6 +500,13 @@ def main() -> None:
     rep.add_argument("results", nargs="+", type=Path, help="run directories or results.jsonl files")
     rep.add_argument("--per-task", action="store_true", help="list every task with the teams' result on site")
     rep.set_defaults(func=cmd_report)
+
+    hr = sub.add_parser("html-report", help="one HTML page over runs: filter, charts, every riddle with its cards")
+    hr.add_argument("runs", nargs="*", type=Path, default=[Path("runs")],
+                    help="run directories, or a directory of runs (default: runs)")
+    hr.add_argument("--out", type=Path, default=Path("report.html"),
+                    help="where to write the page (default: report.html); it holds the organisers' keys")
+    hr.set_defaults(func=cmd_html_report)
 
     ss = sub.add_parser("sub-start", help="subscription mode: open a run for Claude Code subagents")
     ss.add_argument("tasks", nargs="+", type=Path)
