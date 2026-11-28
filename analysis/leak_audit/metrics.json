@@ -1,0 +1,27 @@
+{
+ "gold_leaks": 0,
+ "n": 165,
+ "haiku_model_only": {
+  "tp": 0,
+  "fp": 5,
+  "fn": 0,
+  "tn": 160,
+  "precision": 0.0,
+  "recall": null
+ },
+ "guard_rules_plus_model": {
+  "tp": 0,
+  "fp": 5,
+  "fn": 0,
+  "tn": 160,
+  "precision": 0.0,
+  "recall": null
+ },
+ "rule_hits": 0,
+ "quotes_task": 0,
+ "confidence": {
+  "high": 163,
+  "medium": 2,
+  "low": 0
+ }
+}

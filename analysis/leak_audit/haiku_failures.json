@@ -1,0 +1,1 @@
+[{"task": "snapshot/kazan2026/cp304", "batch": 65, "error": "the leak check gave no verdict for 1 of 65 pages", "note": "first run of the script, before the retry loop"}]
