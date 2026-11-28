@@ -2,6 +2,9 @@
 
 The judge's tools are served by judge_server.py, a separate server, so that a solver allowed
 `mcp__rcbench__*` cannot reach the answer key.
+
+The server holds no notion of a current run: every call names its task id, the id names its run,
+and the call is carried out in that run's directory.
 """
 from __future__ import annotations
 
@@ -32,40 +35,40 @@ def call(tool: str, task_id: str, **args):
 @server.tool()
 def get_task(task_id: str) -> dict:
     """Get the riddle for a task id: the checkpoint text given to participants, the on-site question,
-    what the web tools can see in this run, and how many web calls (searches and page reads together)
-    are allowed."""
+    whether there is web access for this task and what it can see, and how many web calls (searches
+    and page reads together) are allowed."""
     return call("get_task", task_id)
 
 
 @server.tool()
 def web_search(task_id: str, queries: list[str]) -> list[dict]:
     """Search the web. Send up to 5 queries in one call: a call costs the same whatever the number of
-    queries, and calls are limited, so group related queries. Returns title, url, snippet, date."""
+    queries, and calls are limited, so group related queries. Returns title, url, snippet and the
+    page's publication and last-update dates where known."""
     return call("web_search", task_id, queries=queries)
 
 
 @server.tool()
 def read_pages(task_id: str, urls: list[str]) -> list[dict]:
     """Read the text of web pages by URL. Send several URLs in one call; calls are limited.
-    A page with no stored copy comes back with status no_content."""
+    A page that cannot be shown comes back with a status instead of text: no_content (no stored
+    copy), blocked, or not_in_your_search_results (this task only opens pages its searches found)."""
     return call("read_pages", task_id, urls=urls)
 
 
 @server.tool()
-def submit_answer(task_id: str, place: str, reasoning: str, lat: float | None = None, lon: float | None = None,
-                  onsite_answer: str = "") -> str:
+def submit_answer(task_id: str, place: str, reasoning: str, onsite_answer: str = "") -> str:
     """Give the final answer, once.
 
-    place: the place the riddle encodes, named so that it cannot be confused with another: the name
-        of the place, the street and house or crossing, the landmark.
+    place: the one place the riddle encodes, named so that it cannot be confused with another: the
+        name of the place, the street and house or crossing, the landmark.
     reasoning: how the checkpoint text leads to that place, clue by clue, including what you could
-        not explain. This is judged alongside the place.
-    lat, lon: coordinates of the spot in decimal degrees, if you can place it; leave both out otherwise.
+        not explain. Say plainly whether you identified the place or are submitting a guess. This is
+        judged alongside the place.
     onsite_answer: the answer to the on-site question, only if you actually know it or found it: the
         answer alone, no explanation. Leave it out otherwise. It is not part of the score, so do not guess.
     """
-    return call("submit_answer", task_id, place=place, reasoning=reasoning, lat=lat, lon=lon,
-                onsite_answer=onsite_answer)
+    return call("submit_answer", task_id, place=place, reasoning=reasoning, onsite_answer=onsite_answer)
 
 
 TOOLS = ("get_task", "web_search", "read_pages", "submit_answer")

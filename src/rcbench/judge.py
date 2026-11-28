@@ -2,8 +2,12 @@
 
 One rubric and one case layout serve both modes. In subscription mode a `riddle-judge` subagent gets the case
 from `get_case` and the rubric from its agent file; in API mode `judge()` sends the same two things in one
-request. The case never contains coordinates or a distance, so the verdict is about the substance of the
-riddle; the distance is measured separately in `grade` and the two are compared in the audit.
+request. The verdict is about the substance of the riddle: the place the solver named against the
+organisers' explanation. No coordinates take part: solvers are not asked for them and none are measured.
+
+`correct` is deliberately narrow. The rubric gives it only to a place the solver identified and committed
+to; a description of what the place should be like, or a guess the solver itself calls a guess, is
+`partial` even when its words coincide with the key.
 """
 from __future__ import annotations
 
@@ -25,20 +29,41 @@ RUBRIC = """Judge two things separately.
 **place** — did the solver find the place the organisers encoded? Compare the place the solver
 names with the organisers' explanation of the riddle.
 
-- `correct`: the solver names the same street, square, building, monument or park that the
-  explanation says is encoded. A different spelling, language or transliteration of the same place
-  is the same place, and so is a building given by its address instead of its name. The plain
-  on-site hints in the checkpoint text (a house number, "the fence", "the plaque") are available to
-  the participant, so the solver does not need to restate them or to locate the object.
-- `partial`: the solver got close without naming the place: the right neighbourhood or a
-  neighbouring object, the right place only as one of several candidates, or the right idea decoded
-  and then attached to a different street or building.
+- `correct`: the solver commits to one specific place, and it is the street, square, building,
+  monument or park that the explanation says is encoded. A different spelling, language or
+  transliteration of the same place is the same place, and so is a building given by its address
+  instead of its name. The plain on-site hints in the checkpoint text (a house number, "the
+  fence", "the plaque") are available to the participant, so the solver does not need to restate
+  them or to locate the object.
+- `partial`: the solver got close without identifying the place: the right neighbourhood or a
+  neighbouring object, the right place only as one of several candidates, the right idea decoded
+  and then attached to a different street or building, or the right idea decoded while the place
+  itself was not established.
 - `wrong`: another place, or nothing a participant could walk to.
 
-You are not shown coordinates, and the verdict does not depend on them: a solver can name the right
-place and misplace it on the map, or the reverse. If the organisers' explanation does not name a
-place clearly, judge whether the solver's place fits what the explanation and the checkpoint text
-describe, and say in the comment that the key was thin.
+`correct` is for a place the solver identified, not for words that coincide with the key. These
+three cases are `partial` at most, however close the wording is:
+
+- The solver says so itself: it writes that the specific place was not established, that the
+  answer is a guess or an assumption, or that it could not choose. Take it at its word. Doubt
+  about one clue is a different thing: a solver that names one place and admits it could not
+  explain part of the text has still identified the place.
+- The answer describes the place instead of naming it: a kind of place ("a square connected
+  with music", "a monument to the poet somewhere in the centre"), or the riddle's own wording
+  turned into a name with nothing to show that such a place exists and where it is. A name that
+  only repeats the riddle's wording counts as an identification when the solver ties it to a real
+  spot: a street, a district, a neighbouring landmark, or a page about that place in its web
+  trail.
+- The right place is listed among alternatives and the solver does not settle on it.
+
+A check that helps: would a participant holding nothing but the solver's `place` know where to
+go, or would they still have to find out which place is meant? In the second case it is not
+`correct`.
+
+The verdict is about the place that is named and nothing else; no map position is part of the
+case. If the organisers' explanation does not name a place clearly, judge whether the solver's
+place fits what the explanation and the checkpoint text describe, and say in the comment that the
+key was thin.
 
 **reasoning** — how does the solver's path compare with the organisers' explanation?
 
@@ -58,7 +83,8 @@ its way to the place is not a case of this.
 
 Be strict and even-handed: the verdict should be the one you would give whichever model had
 written the answer, and the same on a second reading. Credit what the reasoning actually shows,
-not how confident it sounds.
+not how confident it sounds. When you hesitate between `correct` and `partial`, give `partial`:
+`correct` is the benchmark's score, and it has to mean that the riddle was solved.
 
 `comment`: two or three sentences in Russian naming what decided each verdict."""
 
@@ -84,7 +110,7 @@ VERDICT_SCHEMA = {
 
 
 def build_case(case_id: str, task: Task, answer: dict, had_web: bool, web_trail: list[dict]) -> dict:
-    """Everything the judge needs, and nothing that would let it grade by position on the map."""
+    """Everything the judge needs: the riddle, the key, the solver's answer and its web trail."""
     return {
         "case_id": case_id, "game": task.event_title, "solver_had_web": had_web,
         "checkpoint_text": task.description, "on_site_question": task.question,

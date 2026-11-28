@@ -9,8 +9,7 @@ from fakes import FakeClaude, make_task
 from rcbench.judge import RUBRIC, build_case, judge
 
 TASK = make_task()
-ANSWER = {"place": "Выдуманный мост через Примерную", "reasoning": "фонарь и мост", "lat": 52.51711, "lon": 13.41012,
-          "onsite_answer": ""}
+ANSWER = {"place": "Выдуманный мост через Примерную", "reasoning": "фонарь и мост", "onsite_answer": ""}
 RESULT = {"task_id": TASK.id, "mode": "snapshot", "answer": ANSWER,
           "transcript": [{"tool": "web_search", "input": {"queries": ["мост"]}, "error": False,
                           "results": [{"url": "https://example.org", "title": "t"}]}]}
@@ -26,7 +25,7 @@ def test_the_case_holds_the_key_and_the_answer_but_no_coordinates():
     assert case["key"] == {"organisers_explanation": TASK.explanation, "on_site_answers": ["Яма"]}
     assert case["solver"]["place"] == ANSWER["place"] and case["checkpoint_text"] == TASK.description
     text = json.dumps(case, ensure_ascii=False)
-    for hidden in ("52.51", "13.41", "distance", "coordinates", "lat"):
+    for hidden in ("52.51", "13.41", "distance", "coordinates", "lat"):   # the checkpoint's own position stays out too
         assert hidden not in text
 
 
@@ -39,7 +38,7 @@ def test_judge_compares_the_place_with_the_published_solution(tmp_path):
     prompt = request["messages"][0]["content"]
     assert TASK.explanation in prompt and TASK.description in prompt and ANSWER["place"] in prompt
     assert "https://example.org" in prompt                       # the judge sees what the solver searched
-    assert "52.51" not in prompt and "13.41" not in prompt       # and never where the point was put
+    assert "52.51" not in prompt and "13.41" not in prompt       # and never where the checkpoint is on the map
     assert RUBRIC in request["system"]
     assert request["output_config"]["format"]["type"] == "json_schema" and "tool_choice" not in request
     logged = json.loads((tmp_path / "j" / "t.json").read_text(encoding="utf-8"))
@@ -58,4 +57,24 @@ def test_a_judge_outage_leaves_the_task_ungraded_not_wrong():
 def test_the_subagent_judge_works_under_the_same_rubric():
     agent = (Path(__file__).parents[1] / ".claude" / "agents" / "riddle-judge.md").read_text(encoding="utf-8")
     assert RUBRIC in agent
-    assert "coordinates" not in agent.replace("You are not shown coordinates", "")
+    assert "coordinates" not in agent and "distance" not in agent
+
+
+def test_correct_is_only_for_an_identified_place():
+    """The rule the rubric was tightened for: an answer that calls itself a guess is not a solved riddle."""
+    for rule in ("commits to one specific place", "Take it at its word", "describes the place instead of naming it",
+                 "does not settle on it", "When you hesitate between `correct` and `partial`, give `partial`"):
+        assert rule in RUBRIC
+    partial = RUBRIC[RUBRIC.index("- `partial`"):RUBRIC.index("- `wrong`")]
+    assert "the place\n  itself was not established" in partial
+
+
+def test_the_two_solver_agents_differ_only_in_their_tools():
+    agents = Path(__file__).parents[1] / ".claude" / "agents"
+    web, offline = ((agents / f"{name}.md").read_text(encoding="utf-8").split("---\n", 2)[1:]
+                    for name in ("riddle-solver", "riddle-solver-offline"))
+    assert web[1] == offline[1]                                    # the same instructions, word for word
+    assert "tools: mcp__rcbench__get_task, mcp__rcbench__submit_answer\n" in offline[0]
+    for head in (web[0], offline[0]):
+        assert "effort: xhigh\n" in head and "mcp__rcjudge__*" in head
+    assert "lat" not in web[1].split() and "coordinates" not in web[1]

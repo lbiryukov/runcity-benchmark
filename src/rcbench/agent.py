@@ -16,6 +16,7 @@ resumed run continues from.
 from __future__ import annotations
 
 import json
+import time
 from pathlib import Path
 from typing import Any
 
@@ -34,15 +35,20 @@ answer the on-site question.
 The riddles lean on wordplay, local history, street names, quotes and cultural references, mostly in Russian. \
 Reason from the text itself first; use the tools to check facts and to pin down the exact spot.
 
-When you have settled on a place, call submit_answer once. The answer is graded on whether you named the place the \
-organisers encoded (the street, building, monument or park), so name it unambiguously and say in a sentence or two \
-how the text leads to it. Also give the coordinates of the described object as precisely as you can place it. A \
-best guess is better than no answer."""
+When you have settled on a place, call submit_answer once. A separate judge compares the place and your account \
+with the organisers' own explanation. The riddle counts as solved only if you identified one specific place (the \
+street, building, monument or park), so name it unambiguously and say how the text leads to it, clue by clue. A \
+description of what the place should be like, a name made from the riddle's own words that you could not tie to a \
+real spot, or a list of candidates is not a solution. Keep working until you can name the place; if you cannot, \
+submit your best candidate and say plainly that it is a guess."""
 
 WEB_NOTE = {
     "snapshot": "The web tools show the internet as it was on {date}, before the game took place; nothing later "
                 "exists there. You have at most {calls} web tool calls for this checkpoint, web_search and "
                 "read_pages together.",
+    "dated": "web_search returns only pages published before {date}; the game was played later. read_pages opens "
+             "only pages that your own searches returned, so search for a page before you read it. You have at most "
+             "{calls} web tool calls for this checkpoint, web_search and read_pages together.",
     "live": "The web tools search the current internet. You have at most {calls} web tool calls for this "
             "checkpoint, web_search and read_pages together.",
     "closed": "You have no web access in this run; rely on what you know.",
@@ -52,7 +58,7 @@ SEARCH_TOOL = {
     "name": "web_search",
     "description": "Search the web. Send up to 5 queries in one call: one call costs the same whatever the number of "
                    "queries, and calls are limited, so group related queries together. Returns title, url, snippet and "
-                   "date for each result, and how many web tool calls you have left.",
+                   "the publication and last-update dates for each result, and how many web tool calls you have left.",
     "strict": True,
     "input_schema": {
         "type": "object",
@@ -64,7 +70,8 @@ SEARCH_TOOL = {
 READ_TOOL = {
     "name": "read_pages",
     "description": "Read the text of web pages by URL. Send several URLs in one call; calls are limited. "
-                   "A page with no stored copy comes back with status no_content.",
+                   "A page that cannot be shown comes back with a status instead of text: no_content (no stored "
+                   "copy), blocked, or not_in_your_search_results (in a run that only opens pages its searches found).",
     "strict": True,
     "input_schema": {
         "type": "object",
@@ -79,16 +86,16 @@ SUBMIT_TOOL = {
     "input_schema": {
         "type": "object",
         "properties": {
-            "place": {"type": "string", "description": "The place the riddle encodes: its name and address"},
-            "reasoning": {"type": "string", "description": "How the riddle text leads to this place, in one to three sentences"},
-            "lat": {"type": "number", "description": "Latitude of the described object, decimal degrees"},
-            "lon": {"type": "number", "description": "Longitude of the described object, decimal degrees"},
+            "place": {"type": "string", "description": "The one place the riddle encodes: its name and address"},
+            "reasoning": {"type": "string",
+                          "description": "How the riddle text leads to this place, clue by clue, including what you could "
+                                         "not explain, and whether you identified the place or are submitting a guess"},
             "onsite_answer": {"type": "string",
                               "description": "The answer to the on-site question, only if you actually know it or found "
                                              "it: the answer alone, no explanation. Otherwise an empty string. It is not "
                                              "part of the score, so do not guess."},
         },
-        "required": ["place", "reasoning", "lat", "lon", "onsite_answer"], "additionalProperties": False,
+        "required": ["place", "reasoning", "onsite_answer"], "additionalProperties": False,
     },
 }
 WEB_TOOLS = ("web_search", "read_pages")
@@ -139,14 +146,18 @@ def run_task(task: Task, model: str, mode: str, tm: TimeMachine | None, client: 
              state_path: Path | None = None) -> dict:
     """Run one conversation, or continue the one stored at `state_path`.
 
-    `mode` is snapshot | live | closed; `tm` is None in closed mode. `max_requests` caps web_search and read_pages
+    `mode` is snapshot | dated | live | closed; `tm` is None in closed mode. `max_requests` caps web_search and read_pages
     calls together. Returns the result; status `infra_error` means the task was cut short by a failure that is
     not the model's and can be continued later. `PauseRun` propagates.
     """
     client = client or anthropic.Anthropic()
     tools = tools_for(mode)
     max_turns = max_turns or max_requests + 20
-    snapshot = tm.snapshot_as_of.date().isoformat() if tm and tm.snapshot_as_of else None
+    snapshot = None      # the day the web is cut off at, for the two arms that have one
+    if tm and tm.snapshot_as_of:
+        snapshot = tm.snapshot_as_of.date().isoformat()
+    elif tm and getattr(tm, "published_before", None):
+        snapshot = tm.published_before.isoformat()
     request = {"model": model, "max_tokens": 16000, "system": SYSTEM, "tools": tools, "effort": effort}
     state = json.loads(state_path.read_text(encoding="utf-8")) if state_path and state_path.exists() else None
     if state and state["request"] != request:
@@ -156,15 +167,25 @@ def run_task(task: Task, model: str, mode: str, tm: TimeMachine | None, client: 
     if state is None:
         state = {"task_id": task.id, "request": request, "done": False, "nudged": False,
                  "messages": [{"role": "user", "content": task_message(task, mode, snapshot, max_requests)}],
-                 "result": {"task_id": task.id, "model": model, "mode": mode, "snapshot": snapshot, "answer": None,
-                            "status": "running", "turns": 0, "searches": 0, "reads": 0, "cache_hits": 0,
-                            "tool_errors": 0, "input_tokens": 0, "output_tokens": 0, "cache_read_tokens": 0,
-                            "cache_write_tokens": 0, "unexpected_blocks": [], "transcript": []}}
+                 "result": {"task_id": task.id, "model": model, "effort": effort, "mode": mode, "snapshot": snapshot,
+                            "answer": None, "status": "running", "turns": 0, "searches": 0, "reads": 0, "cache_hits": 0,
+                            "tool_errors": 0, "seconds": 0.0, "input_tokens": 0, "output_tokens": 0,
+                            "cache_read_tokens": 0, "cache_write_tokens": 0, "unexpected_blocks": [], "transcript": []}}
         _save(state_path, state)
     messages, result = state["messages"], state["result"]
     extra = {"output_config": {"effort": effort}} if effort else {}
 
+    clock = time.monotonic()
+
+    def spent() -> None:
+        """Add the time since the last mark to the task's total: model turns and tool calls, across resumes."""
+        nonlocal clock
+        now = time.monotonic()
+        result["seconds"] = round(result.get("seconds", 0.0) + now - clock, 1)
+        clock = now
+
     def finish(status: str, **more) -> dict:
+        spent()
         result.update(status=status, **more)
         state["done"] = True
         _save(state_path, state)
@@ -175,6 +196,7 @@ def run_task(task: Task, model: str, mode: str, tm: TimeMachine | None, client: 
         return {**result, "status": "infra_error", "error": str(error)}
 
     while result["turns"] < max_turns:
+        spent()
         try:
             resp = call_claude(client, model=model, max_tokens=request["max_tokens"], system=SYSTEM, tools=tools,
                                messages=messages, cache_control={"type": "ephemeral"}, **extra)
@@ -234,9 +256,9 @@ def _execute(name: str, args: dict, tm: TimeMachine | None, task: Task, result: 
         return step, message
 
     if name == "submit_answer":
-        if not (-90 <= args["lat"] <= 90 and -180 <= args["lon"] <= 180):
-            return fail("lat must be within -90..90 and lon within -180..180; submit again")
-        result["answer"] = {k: args.get(k, "") for k in ("place", "reasoning", "lat", "lon", "onsite_answer")}
+        if not str(args.get("place", "")).strip() or not str(args.get("reasoning", "")).strip():
+            return fail("Both place and reasoning are needed; submit again.")
+        result["answer"] = {k: args.get(k, "") for k in ("place", "reasoning", "onsite_answer")}
         return step, "recorded"
     if name not in WEB_TOOLS:
         return fail(f"unknown tool {name}")
@@ -247,15 +269,22 @@ def _execute(name: str, args: dict, tm: TimeMachine | None, task: Task, result: 
     counter = "searches" if name == "web_search" else "reads"
     result[counter] += 1
     try:
-        output = tm.search(args["queries"]) if name == "web_search" else tm.read(args["urls"])
+        if name == "web_search":
+            output = tm.search(args["queries"])
+        elif getattr(tm, "published_before", None):   # dated arm: only pages this task's own searches returned
+            found = {r["url"] for s in result["transcript"] if s["tool"] == "web_search" and not s["error"]
+                     for r in s.get("results", [])}
+            output = tm.read(args["urls"], only=found)
+        else:
+            output = tm.read(args["urls"])
     except (ToolError, ValueError) as e:      # this request was rejected; the web is still there
         result["tool_errors"] += 1
         return fail(f"request failed: {e}")
     cached = getattr(tm, "last_from_cache", None)
     result["cache_hits"] += bool(cached)
     step.update(cached=cached,
-                results=[{k: item.get(k) for k in ("url", "title", "date", "status") if item.get(k) is not None}
-                         for item in output],
+                results=[{k: item.get(k) for k in ("url", "title", "date", "last_updated", "status")
+                          if item.get(k) is not None} for item in output],
                 signs=G.leak_signs(output, task, result["mode"], getattr(tm, "deny", ("runcity.org",))))
     left = max_requests - result["searches"] - result["reads"]
     return step, json.dumps({"web_calls_left": left, "results": output}, ensure_ascii=False)

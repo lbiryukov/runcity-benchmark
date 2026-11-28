@@ -22,8 +22,8 @@ def use(name, **inp):
     return NS(type="tool_use", id=f"id_{name}", name=name, input=inp)
 
 
-def submit(place="Выдуманный мост", lat=52.5171, lon=13.4101, onsite_answer="", reasoning="мост из загадки"):
-    return use("submit_answer", place=place, reasoning=reasoning, lat=lat, lon=lon, onsite_answer=onsite_answer)
+def submit(place="Выдуманный мост", onsite_answer="", reasoning="мост из загадки"):
+    return use("submit_answer", place=place, reasoning=reasoning, onsite_answer=onsite_answer)
 
 
 def reply(stop, content):
@@ -76,8 +76,9 @@ class FakeTM:
     deny = ("runcity.org",)
     last_from_cache = False
 
-    def __init__(self, snapshot=None, fail=None):
+    def __init__(self, snapshot=None, fail=None, published_before=None):
         self.snapshot_as_of, self.fail, self.calls = snapshot, fail, 0
+        self.published_before, self.read_only = published_before, None
 
     def _call(self):
         self.calls += 1
@@ -88,8 +89,9 @@ class FakeTM:
         self._call()
         return [{"title": "t", "url": "https://example.org", "snippet": "s", "date": EVENT_DAY}]
 
-    def read(self, urls):
+    def read(self, urls, only=None):
         self._call()
+        self.read_only = only
         return [{"url": u, "status": "ok", "title": "t", "markdown": "отчёт об игре Бегущий город"} for u in urls]
 
 
@@ -103,8 +105,11 @@ class FakePerplexity:
         self.search_calls.append(kw)
         if self.fail:
             raise self.fail
-        return NS(results=[NS(title="ok", url="https://example.org/a", snippet="s", date="2026-01-01"),
-                           NS(title="leak", url="https://forum.runcity.org/t/1", snippet="answer", date=None)])
+        return NS(results=[NS(title="ok", url="https://example.org/a", snippet="s", date="2026-01-01", last_updated="2026-02-01"),
+                           NS(title="leak", url="https://forum.runcity.org/t/1", snippet="answer", date=None),
+                           NS(title="channel", url="https://t.me/s/runcity_official/347", snippet="answer", date="2025-01-01"),
+                           NS(title="undated", url="https://example.org/undated", snippet="s", date=None),
+                           NS(title="late", url="https://example.org/late", snippet="s", date="2099-01-01")])
 
     def _context(self, **kw):
         self.context_calls.append(kw)

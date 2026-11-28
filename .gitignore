@@ -11,3 +11,4 @@ data/raw/
 data/run.json
 data/cache-check/
 .env
+data/quota.json.lock

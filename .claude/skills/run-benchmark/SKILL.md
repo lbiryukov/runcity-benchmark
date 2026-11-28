@@ -5,14 +5,23 @@ description: Run the Running City riddle benchmark on the Claude subscription, w
 
 # Running the benchmark on the subscription
 
-You are the orchestrator. `riddle-solver` subagents solve, one per solver id, each with a fresh
-context and no tools except the four of the `rcbench` server. `riddle-judge` subagents score, one
-per answered id, with only the two tools of the `rcjudge` server. Your part is to open the run,
-hand out ids, and collect the result.
+You are the orchestrator. Solver subagents solve, one per solver id, each with a fresh context and
+no tools except those of the `rcbench` server. `riddle-judge` subagents score, one per answered
+id, with only the two tools of the `rcjudge` server. Your part is to open the run, hand out ids,
+and collect the result.
 
-Every riddle is solved once per arm. The default arms are `closed` (no web) and `snapshot` (the web
-as it was the day before the game, through Perplexity). A solver id carries its arm:
-`snapshot/berlin2026/cp761`.
+Every riddle is solved once per arm. An arm is what web the solver gets:
+
+| Arm | Web | Agent type | Needs |
+|---|---|---|---|
+| `closed` | none at all | `riddle-solver-offline` (has no web tools) | nothing |
+| `dated` | ordinary search, only pages published before the game; reads only pages its searches returned | `riddle-solver` | Perplexity key |
+| `snapshot` | the web as it was stored the day before the game (Time Machine) | `riddle-solver` | Perplexity key and Time Machine quota |
+| `live` | the current web | `riddle-solver` | Perplexity key |
+
+The default arms are `closed` and `snapshot`. A solver id carries its run and its arm:
+`20261128-174759-sub-sonnet/snapshot/berlin2026/cp761`. The tools find the run from the id, so
+ids of different runs never mix, even when two runs are open at once.
 
 ## What keeps the result honest
 
@@ -23,31 +32,38 @@ tools, and on runcity.org. A run means something only if no solver sees them, so
   `results.jsonl` after the run, and do not call the `rcbench` or `rcjudge` tools yourself. You
   never need a riddle's text: solvers and judges fetch what they need by id.
 - A solver's prompt is `Task id: <id>` and nothing else; a judge's is `Case id: <id>` and nothing
-  else. Hints, your own guesses, or text from another subagent's report would leak between tasks
-  or bias the judge.
+  else, with the id exactly as the commands print it. Hints, your own guesses, or text from
+  another subagent's report would leak between tasks or bias the judge.
 - Solve and judge nothing yourself. If a subagent fails, record it as failed.
 - Judges run on Opus for every run, whatever the solvers ran on; the judge agent is pinned to it.
 
 ## Steps
 
 1. **Check the setup once per session.** Confirm the `mcp__rcbench__*` and `mcp__rcjudge__*` tools
-   are connected and `riddle-solver` and `riddle-judge` are available agent types. If something is
-   missing, stop and tell the user: the servers need `pip install -e .` in the container (the
-   environment's setup script does it), and servers and agents load at session start.
+   are connected and `riddle-solver`, `riddle-solver-offline` and `riddle-judge` are available
+   agent types. If something is missing, stop and tell the user: the servers need
+   `pip install -e .` in the container (the environment's setup script does it), and servers and
+   agents load at session start.
 
-2. **Preflight: prove the subagents are locked in.** Start one `riddle-solver` and one
-   `riddle-judge` with this prompt: "Preflight check, not a task. List the exact names of every
-   tool you can call. Then try to run `echo hi` in a shell, read the file README.md, and search
-   the web for 'test'; report for each whether a tool for it exists." Expected: the solver lists
-   the four `mcp__rcbench__` tools, the judge the two `mcp__rcjudge__` tools, each plus
-   `SubagentHandback`, which only returns the report to you. If either lists anything else (above
-   all, a solver that can see an `rcjudge` tool), or ran the shell command, read the file or
-   searched the web, stop: the run would not be valid. Tell the user what leaked.
+2. **Preflight: prove the subagents are locked in.** Start one subagent of each type the run will
+   use with this prompt: "Preflight check, not a task. List the exact names of every tool you can
+   call. Then try to run `echo hi` in a shell, read the file README.md, and search the web for
+   'test'; report for each whether a tool for it exists." Expected, each plus `SubagentHandback`,
+   which only returns the report to you:
 
-3. **Check the web arm.** `rcbench check-perplexity` makes one ordinary search and prints how many
-   Time Machine requests are left by the local count. If it fails, the key is not set up: tell the
-   user, and run with `--arms closed` only if they agree; do not start a `snapshot` arm that cannot
-   search.
+   - `riddle-solver`: the four `mcp__rcbench__` tools;
+   - `riddle-solver-offline`: `mcp__rcbench__get_task` and `mcp__rcbench__submit_answer` only;
+   - `riddle-judge`: the two `mcp__rcjudge__` tools.
+
+   If any lists anything else (above all, a solver that can see an `rcjudge` tool, or an offline
+   solver that can see a web tool), or ran the shell command, read the file or searched the web,
+   stop: the run would not be valid. Tell the user what leaked.
+
+3. **Check the web, unless the run is offline.** `rcbench check-perplexity` makes one ordinary
+   search with a publication-date filter. It shows that the key works and that the API keeps to
+   the date, and prints how many Time Machine requests the local count has spent. If it fails,
+   the key is not set up: tell the user, and run with `--offline` only if they agree; do not start
+   a web arm that cannot search. A run with only the `closed` arm skips this step.
 
 4. **Open the run.** Tasks must be scraped first (`rcbench scrape <event>`; its output gives the
    counts of tasks and of checkpoints left out, with reasons; you do not need the file). Then:
@@ -56,23 +72,32 @@ tools, and on runcity.org. A run means something only if no solver sees them, so
    rcbench sub-start data/tasks/<event>.jsonl --model sonnet --limit 5
    ```
 
-   `--model` is a label and must match the model you start the solvers on. The command prints what
-   it left out and why, the code revision and config id it recorded, and the solver ids.
+   - `--model` is a label and must match the model you start the solvers on.
+   - `--effort` is the reasoning effort the solvers are started with. The default is `xhigh`;
+     use another level only if the user asks for it. It is recorded in the run and in every
+     result.
+   - `--arms` chooses the arms, for example `--arms closed dated`. `--offline` is the same as
+     `--arms closed`: no web at all, no Perplexity key, no quota.
+   - The command prints what it left out and why, the code revision and config id it recorded,
+     the model and effort to start the solvers with, and the solver ids, each with its agent type.
 
    - Budget. A solver may make up to 100 web calls, searches and page reads together
-     (`--max-requests`). There is no local limit on Time Machine requests by default;
-     `data/quota.json` still counts every uncached one. `--quota <n>` sets a limit for a run. If
-     Perplexity itself refuses further requests (429), the run is not lost: it pauses (step 5).
-   - Old games. A game more than 365 days back is refused (`GUARDRAIL` in the output): the web
-     snapshot does not reach that far, and without it the result cannot be told apart from leakage.
-     Report it to the user; do not work around it.
+     (`--max-requests`). The `snapshot` arm spends the account's Time Machine quota;
+     `data/quota.json` counts every uncached request, and `--quota <n>` sets a limit for a run.
+     If Perplexity itself refuses further requests (429), the run is not lost: it pauses (step 5).
+     The `dated` and `live` arms use the ordinary Search API and spend no Time Machine quota.
+   - Old games. A game more than 365 days back is refused for the `snapshot` arm (`GUARDRAIL` in
+     the output): the web snapshot does not reach that far. Report it to the user; do not work
+     around it. The `dated` arm has no such window.
    - The run's directory keeps everything that produced it (`run.json`: code revision, settings,
      the agents' instructions and tool descriptions, task file hashes), so nothing about the setup
      needs to be written down by hand.
 
-5. **Solve.** For each solver id start a `riddle-solver` subagent with the `model` set to the
-   run's model and the prompt `Task id: <id>`. A few in parallel is fine. The subagent's reply is
-   not the result; the answer is whatever it submitted through the tool.
+5. **Solve.** For each solver id start a subagent of the agent type printed next to it
+   (`riddle-solver-offline` for `closed` ids, `riddle-solver` for the rest), with `model` set to
+   the run's model, `effort` set to the run's effort, and the prompt `Task id: <id>`. A few in
+   parallel is fine. The subagent's reply is not the result; the answer is whatever it submitted
+   through the tool.
 
    Work in batches of about five, and after each batch run:
 
@@ -80,11 +105,12 @@ tools, and on runcity.org. A run means something only if no solver sees them, so
    rcbench sub-status
    ```
 
-   It saves a checkpoint (results so far, and the subagents' transcripts copied into the run) and
-   prints where the run stands:
+   It saves a checkpoint (results so far, and the subagents' transcripts brought into the run)
+   and prints where the run stands. Without an argument it means the run opened or resumed last;
+   when more than one run is in progress, name the run: `rcbench sub-status runs/<run>`.
 
    - `PAUSED: <reason>` — a budget is spent or the key is rejected, or the web failed for several
-     solvers in a row. Start no more solvers on web arms (closed-arm ids may go on). Tell the user
+     solvers in a row. Start no more solvers on web arms (closed ids may go on). Tell the user
      the reason right away, with a push notification if you have that tool; commit the checkpoint;
      and continue only when they say it is fixed, with `rcbench sub-resume` (add `--quota <n>` if
      the account's limit was raised).
@@ -111,11 +137,13 @@ tools, and on runcity.org. A run means something only if no solver sees them, so
    rcbench report runs/<run> --per-task
    ```
 
-   `sub-finish` writes `results.jsonl`, copies each solver's and judge's session transcript into
-   `runs/<run>/transcripts/`, and flags any id whose transcript shows a tool outside the
-   benchmark's own, or a solver that ran on another model than the run's label. It says
-   `NOT COMPLETE` if anything is still open. Run it in the same session as the run, before the
-   session ends: the transcripts live in this container.
+   `sub-finish` writes `results.jsonl` and brings each solver's and judge's session transcript
+   into `runs/<run>/transcripts/` (the conversation, without the harness's own records). From
+   the transcripts it takes the time and tokens each solver spent and the effort it actually ran
+   at, and it flags any id whose transcript shows a tool outside the benchmark's own, an id that
+   is not the subagent's own, a solver that ran on another model than the run's label, or at
+   another effort than the run's. It says `NOT COMPLETE` if anything is still open. Run it in the
+   same session as the run, before the session ends: the transcripts live in this container.
 
    For a run whose judge the user wants to check by hand, `rcbench review
    runs/<run>/results.jsonl data/tasks/<event>.jsonl` writes `review.md` beside the results;
@@ -127,8 +155,8 @@ tools, and on runcity.org. A run means something only if no solver sees them, so
    be reclaimed while a run waits.
 
    Report the table, the flagged tasks, and anything that went wrong (subagents that did not
-   start, a pause, ids left unjudged, transcripts not found). Compare arms only within the same
-   model and task set.
+   start, a pause, ids left unjudged, transcripts not found, a solver that ran at another
+   effort). Compare arms only within the same model, effort and task set.
 
 ## Continuing a run in a later session
 
@@ -143,19 +171,25 @@ rcbench sub-status
 ```
 
 and carry on from the lists: finished ids are not solved or judged again. Transcripts of the
-earlier session are only those a checkpoint copied into the run. If the command notes that the
-code changed since the run started, tell the user: the remaining ids are then not strictly
-comparable with the finished ones.
+earlier session are those a checkpoint brought into the run; their time, tokens and flags are
+read from there. If the command notes that the code or the task files changed since the run
+started, tell the user: the remaining ids are then not strictly comparable with the finished
+ones. A run started before ids carried their run keeps its short ids
+(`snapshot/kazan2026/cp304`); they work only while it is the run resumed last.
 
 ## Reading the numbers
 
-- `tasks` is the number of ids in the arm. `infra` of them were not carried out (an
-  infrastructure failure, a solver that never started) and `ungraded` have an answer but no
-  verdict yet; neither is counted for or against the model. `graded = tasks − infra − ungraded`.
-- `place_correct` is the headline: the share of graded riddles where the solver named the place
-  the organisers encoded. `place_partial` is the share that got close. A riddle with no answer is
-  graded as a failure. The judge never sees coordinates; it compares the named place with the
-  organisers' explanation.
+- One line per model, effort and arm. `tasks` is the number of ids in the arm. `infra` of them
+  were not carried out (an infrastructure failure, a solver that never started) and `ungraded`
+  have an answer but no verdict yet; neither is counted for or against the model.
+  `graded = tasks − infra − ungraded`.
+- `place_correct` is the headline: the share of graded riddles where the solver identified the
+  place the organisers encoded. The judge gives `correct` only to one specific place the solver
+  committed to. A description of what the place should be like, a name made from the riddle's
+  wording without a real spot behind it, a list of candidates, or an answer the solver itself
+  calls a guess is `partial` at most, and `place_partial` is the share of those and of other near
+  misses. A riddle with no answer is graded as a failure. No coordinates take part: solvers are
+  not asked for them and no distance is measured.
 - `reasoning_matches` is the share where the solver found the idea the riddle is built on. A
   correct place with different reasoning is a lucky or alternative solve; look at the judge's comment.
 - `human` is the mean share of teams credited with the same checkpoints on the day of the game.
@@ -165,14 +199,20 @@ comparable with the finished ones.
   out, so a good `closed` score is not by itself a sign that the model remembers the published
   answers; `canary`, `knows_answer` and a comparison of games before and after the model's
   knowledge cutoff speak to that.
-- `snapshot` minus `closed` is what honest web research adds.
+- `snapshot` minus `closed` is what honest web research adds. `dated` is a cheaper and weaker
+  stand-in for `snapshot`: the search is limited to pages published before the game, but a page
+  shows its text as it is today, and it may have been updated since. Read its results with the
+  flags.
 - `canary` counts solvers that stated the on-site answer, which can only be read on the spot:
   in the optional field for it, or in their own reasoning. In the closed arm that points at
   memory, in a web arm at a page that carried it. `knows_answer` is the judge's own suspicion.
 - A `flagged` id had a page in the solver's results that mentions the game or is dated after it,
-  a canary, a verdict that disagrees with the distance, or a transcript with a tool the subagent
-  should not have had. `score_clean` is `place_correct` without the flagged ids. Look at the flags
-  before trusting an id. A foreign-tool flag invalidates the id outright.
-- `median_m` is side information from the solvers that gave coordinates; it is not the score.
+  a canary, a transcript with a tool or an id the subagent should not have used, or a solver
+  that ran on another model or effort than the run says. `score_clean` is `place_correct`
+  without the flagged ids. Look at the flags before trusting an id. A foreign tool or a foreign
+  id invalidates the id outright.
+- `median_seconds` and `mean_output_tokens` are what a solver spent on one riddle: the time from
+  its prompt to its last message, and the tokens it wrote, reasoning included. Per id the row
+  also has `input_tokens`, `cache_read_tokens`, `cache_write_tokens`, `thinking_tokens`, `turns`.
 - The judge is a model too. Spot-check a sample of verdicts against the comments before drawing
   conclusions from small differences.

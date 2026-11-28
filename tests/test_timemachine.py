@@ -1,11 +1,11 @@
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 import json
 
 import pytest
 
 from fakes import ApiError, FakePerplexity
 from rcbench.errors import InfraError, PauseRun
-from rcbench.timemachine import Quota, QuotaExceeded, TimeMachine, ToolError
+from rcbench.timemachine import Quota, QuotaExceeded, TimeMachine, ToolError, is_denied
 
 SNAP = datetime.now(timezone.utc) - timedelta(days=30)
 
@@ -23,13 +23,59 @@ def test_every_request_carries_the_snapshot_and_denylist(tmp_path):
     assert fake.search_calls[0]["snapshot_as_of"] == SNAP
     assert fake.search_calls[0]["search_domain_filter"] == ["-runcity.org"]
     assert fake.context_calls[0]["snapshot_as_of"] == SNAP
-    assert [r["url"] for r in results] == ["https://example.org/a"]   # the runcity result is dropped locally too
+    # the runcity results are dropped locally too; a snapshot needs no date check, the store itself is the cutoff
+    assert [r["url"] for r in results] == ["https://example.org/a", "https://example.org/undated", "https://example.org/late"]
 
 
 def test_denied_urls_are_never_requested(tmp_path):
     tm, fake = make(tmp_path)
-    out = tm.read(["https://www.runcity.org/ru/events/x/routes/all/"])
-    assert out[0]["status"] == "blocked" and not fake.context_calls
+    out = tm.read(["https://www.runcity.org/ru/events/x/routes/all/", "https://t.me/s/runcity_official"])
+    assert [p["status"] for p in out] == ["blocked", "blocked"] and not fake.context_calls
+
+
+def test_the_organisers_pages_on_other_sites_are_denied_too():
+    deny = ("runcity.org",)
+    for url in ("https://runcity.org/x", "https://forum.runcity.org/t/1", "https://t.me/s/runcity_official/347",
+                "https://m.vk.ru/@runcityperm2026-o-proekte"):
+        assert is_denied(url, deny)
+    for url in ("https://example.org/a", "https://ru.wikipedia.org/wiki/Казань"):
+        assert not is_denied(url, deny)
+
+
+def test_dated_search_filters_by_publication_date_without_the_time_machine(tmp_path):
+    cutoff = date(2026, 9, 19)
+    tm, fake = make(tmp_path, snapshot=None, published_before=cutoff)
+    results = tm.search(["a"])
+    sent = fake.search_calls[0]
+    assert sent["search_before_date_filter"] == "09/18/2026" and "snapshot_as_of" not in sent   # the bound is inclusive
+    assert sent["search_domain_filter"] == ["-runcity.org"]
+    # kept: dated before the cutoff. Dropped here whatever the API returned: no date, a later date, a denied site.
+    assert [r["url"] for r in results] == ["https://example.org/a"] and tm.last_dropped == 2
+    assert results[0]["last_updated"] == "2026-02-01"                 # kept for the log: the text may be newer
+    assert tm.quota.remaining("search") == 50                         # no Time Machine request was spent
+    entry = json.loads(next((tmp_path / "cache" / "search").glob("*.json")).read_text(encoding="utf-8"))
+    assert entry["request"]["as_of"] == "before:2026-09-19"
+    with pytest.raises(ValueError):                                   # one or the other, never both
+        make(tmp_path, published_before=cutoff)
+
+
+def test_dated_reading_is_limited_to_pages_the_searches_returned(tmp_path):
+    tm, fake = make(tmp_path, snapshot=None, published_before=date(2026, 9, 19))
+    out = tm.read(["https://example.org/a/", "https://example.org/other", "https://www.runcity.org/x"],
+                  only={"https://example.org/a"})
+    assert {p["url"]: p["status"] for p in out} == {"https://example.org/a/": "ok",
+                                                   "https://example.org/other": "not_in_your_search_results",
+                                                   "https://www.runcity.org/x": "blocked"}
+    assert fake.context_calls[0]["urls"] == ["https://example.org/a/"] and "snapshot_as_of" not in fake.context_calls[0]
+    assert tm.read(["https://example.org/a"])[0]["status"] == "not_in_your_search_results"   # nothing vouches for it
+    assert len(fake.context_calls) == 1
+
+
+def test_the_quota_count_survives_interleaved_writers(tmp_path):
+    a, b = Quota(tmp_path / "quota.json"), Quota(tmp_path / "quota.json")
+    for _ in range(5):
+        a.spend("search"); b.spend("search")
+    assert json.loads((tmp_path / "quota.json").read_text()) == {"search": 10}
 
 
 def test_cache_hit_costs_no_quota(tmp_path):

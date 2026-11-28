@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from .grade import flags_of
 from .tasks import Task, load_tasks
 
 
@@ -22,18 +23,20 @@ def build(results: Path, task_files: list[Path]) -> str:
             out += [f"## {task.id}", "", "**Текст КП:**", "", *[f"> {line}" for line in task.description.splitlines()], "",
                     f"**Вопрос на месте:** {task.question}", "",
                     "**Ключ организаторов:**", "", *[f"> {line}" for line in task.explanation.splitlines()], "",
-                    f"Ответ на месте: {'; '.join(task.answers)}. Координаты КП: {task.lat}, {task.lon}.", "",
+                    f"Ответ на месте: {'; '.join(task.answers)}.", "",
                     (f"На игре КП засчитан {task.human_taken} командам из {task.human_teams} ({task.human_rate:.0%})."
                      if task.human_teams else "Статистики команд по этому КП нет."), ""]
         ans, v = r.get("answer"), r.get("verdict")
-        out += [f"### {r['mode']} — модель {r['model']}", ""]
+        spent = [f"усилие {r['effort']}" if r.get("effort") else "",
+                 f"{round(r['seconds'])} с" if r.get("seconds") is not None else "",
+                 f"{r['output_tokens']} выходных токенов" if r.get("output_tokens") else ""]
+        out += [f"### {r['mode']} — модель {r['model']}" + "".join(f", {x}" for x in spent if x), ""]
         if not ans:
             out += [f"Ответа нет (статус {r['status']}{': ' + r['error'] if r.get('error') else ''}).", ""]
             continue
         queries = [q for c in r["transcript"] if c["tool"] == "web_search" and not c["error"] for q in c["input"]["queries"]]
         pages = [u for c in r["transcript"] if c["tool"] == "read_pages" and not c["error"] for u in c["input"]["urls"]]
-        dist = f"{round(r['distance_m'])} м от КП" if r.get("distance_m") is not None else "координаты не даны"
-        out += [f"**Место:** {ans['place']} ({dist})", "", "**Ход решения:**", "",
+        out += [f"**Место:** {ans['place']}", "", "**Ход решения:**", "",
                 *[f"> {line}" for line in ans["reasoning"].splitlines()], "",
                 f"**Поиск:** {'; '.join(queries) if queries else 'не использовался'}"
                 + (f". Прочитано страниц: {len(pages)}" if pages else ""), ""]
@@ -44,7 +47,7 @@ def build(results: Path, task_files: list[Path]) -> str:
             out += ["**Судья:** вердикта нет.", ""]
         if ans.get("onsite_answer"):
             out += [f"**Ответ решателя на вопрос на месте:** {ans['onsite_answer']}", ""]
-        if r.get("flags"):
-            out += ["**Флаги:** " + "; ".join(r["flags"]), ""]
+        if flags_of(r):
+            out += ["**Флаги:** " + "; ".join(flags_of(r)), ""]
         out += ["**Моя оценка:** ", ""]
     return "\n".join(out)

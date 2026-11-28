@@ -58,6 +58,8 @@ def test_a_run_records_what_produced_it(env):
     assert [r["status"] for r in rows] == ["answered", "answered"] and (claude.agent_calls, claude.judge_calls) == (2, 2)
     assert all(r["verdict"]["place"] == "correct" and r["config_sha"] and r["run_id"] == manifest["run_id"] for r in rows)
     assert rows[0]["human_rate"] == 0.75 and rows[0]["game_age_days"] == 40
+    assert rows[0]["effort"] == "low" and rows[0]["seconds"] >= 0 and rows[0]["output_tokens"] == 5
+    assert "distance_m" not in rows[0] and set(rows[0]["answer"]) == {"place", "reasoning", "onsite_answer"}
     for folder in ("conversations", "judge"):
         assert sorted(p.name for p in (env.run_dir() / folder).iterdir()) == ["x2026__cp700.json", "x2026__cp701.json"]
     assert "the game left" not in env.notes[-1] and "completed" in env.notes[-1]
@@ -132,6 +134,36 @@ def test_games_older_than_a_year_are_refused(env, capsys):
     assert "GUARDRAIL" in capsys.readouterr().out
     assert "no tasks to run" in env.run(env.tasks_file, "--mode", "snapshot", "--allow-old-games")   # never in snapshot
     assert env.run(env.tasks_file, "--mode", "closed", "--allow-old-games") == 0
+    import time; time.sleep(1.1)                       # run directories are named by the second
+    assert env.run(env.tasks_file, "--mode", "dated") == 0                 # a publication date has no such window
+
+
+def test_dated_mode_searches_by_publication_date_at_the_default_effort(env):
+    env.use(RoutedClaude())
+    assert env.run(env.tasks_file, "--mode", "dated", "--model", "m", "--limit", "1") == 0
+    sent = env.pplx.search_calls[0]
+    assert "search_before_date_filter" in sent and "snapshot_as_of" not in sent
+    row = env.rows()[0]
+    assert (row["mode"], row["effort"], row["searches"]) == ("dated", "xhigh", 1)
+    assert M.read(env.run_dir())["config"]["effort"] == "xhigh"
+    assert not (env.tmp / "data" / "quota.json").exists()                  # no Time Machine request was counted
+
+
+def test_subscription_commands_name_their_run(env, monkeypatch, capsys):
+    def sub(*args):
+        monkeypatch.setattr(sys, "argv", ["rcbench", *map(str, args), "--home", str(env.tmp)])
+        cli.main()
+        return capsys.readouterr().out
+
+    out = sub("sub-start", env.tasks_file, "--model", "sonnet", "--offline")
+    run_dir = next((env.tmp / "runs").iterdir())
+    manifest = M.read(run_dir)
+    assert manifest["arms"] == ["closed"] and manifest["effort"] == "xhigh" and "no web access at all" in out
+    assert "effort xhigh" in out and f"{run_dir.name}/closed/x2026/cp700  [riddle-solver-offline]" in out
+    out = sub("sub-status", f"runs/{run_dir.name}", "--transcripts", env.tmp / "none")
+    assert "to_solve: 2" in out and "[riddle-solver-offline]" in out
+    out = sub("sub-finish", f"runs/{run_dir.name}", "--transcripts", env.tmp / "none")
+    assert "NOT COMPLETE" in out and "not_started" in out
 
 
 def test_a_new_run_starts_from_nothing_but_the_search_cache(env):

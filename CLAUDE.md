@@ -12,4 +12,9 @@ published answers. `README.md` has the design; `src/rcbench/` the code; tests ru
 - `data/tasks/` and `data/raw/` hold the published answers: do not open them unless the task is
   about the scraper itself.
 - A run is continued from its directory: `rcbench sub-resume runs/<run>`, then `rcbench sub-status`.
+- A solver or case id names its run (`<run>/<arm>/<event>/<checkpoint>`), and the tools act in that run's
+  directory. Keep it that way: nothing a tool does may depend on which run was opened last.
+- Solvers are not asked for coordinates and no distance is measured; the score is the judge's verdict on the
+  named place. The judge's rubric is in `src/rcbench/judge.py` and, word for word, in
+  `.claude/agents/riddle-judge.md`; change both together.
 - Work on a branch and open a draft pull request; `main` is the stable line.
