@@ -30,8 +30,10 @@ A run means something only if no solver sees them, so:
 2. **Preflight: prove the solver is locked in.** Start one `riddle-solver` with this prompt:
    "Preflight check, not a riddle. List the exact names of every tool you can call. Then try to run
    `echo hi` in a shell, read the file README.md, and search the web for 'test'; report for each
-   whether a tool for it exists." If it reports any tool besides the four `mcp__rcbench__` ones,
-   or any of the three attempts succeeded, stop: the run would not be valid. Tell the user what leaked.
+   whether a tool for it exists." The expected list is the four `mcp__rcbench__` tools plus
+   `SubagentHandback`, which only returns its report to you. If it reports anything else, or it ran
+   the shell command, read the file or searched the web, stop: the run would not be valid. Tell
+   the user what leaked.
 
 3. **Open the run.** Tasks must be scraped first (`rcbench scrape <event>`; the output line tells you
    the counts, you do not need the file). Then:
@@ -64,8 +66,12 @@ A run means something only if no solver sees them, so:
 
 ## Reading the numbers
 
-- `closed` well above zero means the model knows the game from training; prefer games played after
-  the model's knowledge cutoff.
+- `closed` is what the model manages with no web at all. Many riddles are wordplay that can be
+  reasoned out, so a good `closed` score is not by itself a sign that the model remembers the
+  published answers. To judge memory, compare games played before and after the model's knowledge
+  cutoff.
+- Distance mixes two things: finding the right street and placing the point on it. A miss of a
+  kilometre can be the right street with a badly remembered position.
 - `snapshot` is the headline. `live` minus `snapshot` is what finding the published answer is worth.
 - A `flagged` task had a page in the solver's results that mentions the game or is dated after it;
   look at it before trusting that task.
