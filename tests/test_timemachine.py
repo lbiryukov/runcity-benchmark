@@ -23,8 +23,10 @@ def test_every_request_carries_the_snapshot_and_denylist(tmp_path):
     assert fake.search_calls[0]["snapshot_as_of"] == SNAP
     assert fake.search_calls[0]["search_domain_filter"] == ["-runcity.org"]
     assert fake.context_calls[0]["snapshot_as_of"] == SNAP
-    # the runcity results are dropped locally too; a snapshot needs no date check, the store itself is the cutoff
-    assert [r["url"] for r in results] == ["https://example.org/a", "https://example.org/undated", "https://example.org/late"]
+    # the runcity results are dropped locally too. In a snapshot an undated page is fine, the stored copy is the
+    # cutoff; a page dated after the snapshot's day cannot be from before it and is dropped
+    assert [r["url"] for r in results] == ["https://example.org/a", "https://example.org/undated"] and tm.last_dropped == 1
+    assert tm.cutoff == SNAP.date()
 
 
 def test_denied_urls_are_never_requested(tmp_path):
@@ -69,6 +71,10 @@ def test_dated_reading_is_limited_to_pages_the_searches_returned(tmp_path):
     assert fake.context_calls[0]["urls"] == ["https://example.org/a/"] and "snapshot_as_of" not in fake.context_calls[0]
     assert tm.read(["https://example.org/a"])[0]["status"] == "not_in_your_search_results"   # nothing vouches for it
     assert len(fake.context_calls) == 1
+    # Wikipedia is read by address: solutions of a game are not published in an encyclopedia
+    out = tm.read(["https://ru.wikipedia.org/wiki/Ханг", "https://wikipedia.org.evil.example/x"], only=set())
+    assert {p["url"]: p["status"] for p in out} == {"https://ru.wikipedia.org/wiki/Ханг": "ok",
+                                                   "https://wikipedia.org.evil.example/x": "not_in_your_search_results"}
 
 
 def test_the_quota_count_survives_interleaved_writers(tmp_path):

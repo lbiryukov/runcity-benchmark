@@ -7,6 +7,14 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 
+MIN_MARGIN_DAYS = 1      # the web a solver may see ends at least this many days before the game
+
+
+def latest_cutoff(event_date: str) -> date:
+    """The latest day the web may be cut off at for a game played on `event_date`: the day before it."""
+    return date.fromisoformat(event_date) - timedelta(days=MIN_MARGIN_DAYS)
+
+
 @dataclass
 class Task:
     id: str                 # "berlin2026/cp758"
@@ -30,7 +38,13 @@ class Task:
     human_teams: int | None = None   # teams that had it on their route
 
     def snapshot_as_of(self, margin_days: int = 1) -> datetime:
-        """Cutoff for the web the agent may see: midnight UTC `margin_days` before the game."""
+        """Cutoff for the web the agent may see: midnight UTC `margin_days` before the game.
+
+        Never the game's own day or later: a margin below one day is refused here, whoever asks.
+        """
+        if margin_days < MIN_MARGIN_DAYS:
+            raise ValueError(f"the web must be cut off at least {MIN_MARGIN_DAYS} day before the game; "
+                             f"margin_days={margin_days} is not allowed")
         day = date.fromisoformat(self.event_date) - timedelta(days=margin_days)
         return datetime(day.year, day.month, day.day, tzinfo=timezone.utc)
 

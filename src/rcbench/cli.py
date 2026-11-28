@@ -14,13 +14,22 @@ from . import grade as G
 from . import manifest as M
 from .errors import PauseRun
 from .filters import exclusion_reason, select
-from .tasks import load_tasks, save_tasks
+from .tasks import MIN_MARGIN_DAYS, load_tasks, save_tasks
 from .timemachine import MAX_AGE, Quota, QuotaExceeded, TimeMachine
 
 EXIT_PAUSED = 75          # EX_TEMPFAIL: the run stopped early and can be resumed
 # Everything that can change a result. Stored in run.json and restored from it on --resume.
 CONFIG_KEYS = ("tasks", "model", "mode", "effort", "limit", "margin_days", "model_cutoff", "max_requests",
                "max_turns", "judge_model", "with_images", "allow_old_games", "no_cache", "data")
+
+
+def _margin(text: str) -> int:
+    """--margin-days: the web ends at least one day before the game, so nothing below 1 is accepted."""
+    days = int(text)
+    if days < MIN_MARGIN_DAYS:
+        raise argparse.ArgumentTypeError(f"must be at least {MIN_MARGIN_DAYS}: the web a solver may see has to "
+                                         f"end before the day of the game")
+    return days
 
 
 def cmd_scrape(a: argparse.Namespace) -> None:
@@ -149,8 +158,11 @@ def cmd_run(a: argparse.Namespace) -> None:
                             and min(quota.remaining("search"), quota.remaining("context")) <= 0:
                         raise QuotaExceeded(f"the Time Machine budget is spent ({a.quota} requests per API)")
                     before = task.snapshot_as_of(a.margin_days).date() if a.mode == "dated" else None
+                    # the game's date goes along: the request layer refuses a cutoff less than a day before it
+                    game = date.fromisoformat(task.event_date) if a.mode != "live" else None
                     tm = None if a.mode == "closed" else TimeMachine(snapshot, a.data / "cache", quota,
-                                                                    use_cache=not a.no_cache, published_before=before)
+                                                                    use_cache=not a.no_cache, published_before=before,
+                                                                    game_date=game)
                     result = run_task(task, a.model, a.mode, tm, client=client, effort=a.effort,
                                       max_requests=a.max_requests, max_turns=a.max_turns, state_path=state_path)
                 result.update(G.grade(result, task))
@@ -158,6 +170,8 @@ def cmd_run(a: argparse.Namespace) -> None:
                     result["verdict"] = judge(task, result, a.judge_model, client=client,
                                               log_path=run_dir / "judge" / _file_name(task.id))
                 result["flags"] = G.audit(result, task)
+                if any(flag.startswith("the web cutoff") for flag in result["flags"]):
+                    result["status"] = "invalid"   # it saw a web that did not end before the game
                 # A game played before the model's knowledge cutoff may be known from training.
                 result["pre_cutoff"] = bool(cutoff and date.fromisoformat(task.event_date) <= cutoff)
                 result.update(run_id=run_dir.name, config_sha=config_sha, finished_at=M.now(),
@@ -273,7 +287,7 @@ def cmd_sub_status(a: argparse.Namespace) -> None:
         # checkpoint: results and the transcripts written so far are kept with the run
         finish_run(a.home, a.transcripts, _run_dir(a), a.full_transcripts)
         state = status(a.home, _run_dir(a))
-    except ToolError as e:
+    except (ToolError, ValueError) as e:
         raise SystemExit(str(e))
     if state["paused"]:
         print(f"PAUSED: {state['paused']}")
@@ -315,7 +329,7 @@ def cmd_sub_finish(a: argparse.Namespace) -> None:
     from .subscription import ToolError, finish_run, status
     try:
         path, rows = finish_run(a.home, a.transcripts, _run_dir(a), a.full_transcripts)
-    except ToolError as e:
+    except (ToolError, ValueError) as e:
         raise SystemExit(str(e))
     missing = [r["solver_id"] for r in rows if r["status"] not in ("not_started", "infra_error") and not r["trace"]["solver"]]
     if missing:
@@ -396,7 +410,8 @@ def main() -> None:
     r.add_argument("--effort", choices=["low", "medium", "high", "xhigh", "max"], default="xhigh",
                    help="reasoning effort the model is asked for; recorded in every result")
     r.add_argument("--limit", type=int, help="run only the first N tasks")
-    r.add_argument("--margin-days", type=int, default=1, help="how many days before the game the web is frozen")
+    r.add_argument("--margin-days", type=_margin, default=1,
+                   help="how many days before the game the web is cut off; at least 1")
     r.add_argument("--max-requests", type=int, default=100,
                    help="web requests (searches and page reads together) the agent may make per task")
     r.add_argument("--max-turns", type=int, help="model turns per task (default: --max-requests + 20)")
@@ -434,7 +449,8 @@ def main() -> None:
     ss.add_argument("--offline", action="store_true",
                     help="no web at all: the same as --arms closed. Needs no Perplexity key and spends no quota")
     ss.add_argument("--limit", type=int, help="take only the first N riddles")
-    ss.add_argument("--margin-days", type=int, default=1)
+    ss.add_argument("--margin-days", type=_margin, default=1,
+                    help="how many days before the game the web is cut off; at least 1")
     ss.add_argument("--quota", type=int, default=None,
                     help="stop after this many Time Machine requests per API, in total; default: no local limit")
     ss.add_argument("--max-requests", type=int, default=100,

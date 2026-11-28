@@ -6,6 +6,7 @@ from types import SimpleNamespace as NS
 from rcbench.tasks import Task
 
 EVENT_DAY = (datetime.now(timezone.utc) - timedelta(days=40)).date().isoformat()
+BEFORE = (datetime.now(timezone.utc) - timedelta(days=60)).date().isoformat()     # a page from well before the game
 OLD_DAY = (datetime.now(timezone.utc) - timedelta(days=400)).date().isoformat()
 
 
@@ -75,6 +76,7 @@ class RoutedClaude:
 class FakeTM:
     deny = ("runcity.org",)
     last_from_cache = False
+    page_date = BEFORE
 
     def __init__(self, snapshot=None, fail=None, published_before=None):
         self.snapshot_as_of, self.fail, self.calls = snapshot, fail, 0
@@ -87,7 +89,7 @@ class FakeTM:
 
     def search(self, queries):
         self._call()
-        return [{"title": "t", "url": "https://example.org", "snippet": "s", "date": EVENT_DAY}]
+        return [{"title": "t", "url": "https://example.org", "snippet": "s", "date": self.page_date}]
 
     def read(self, urls, only=None):
         self._call()

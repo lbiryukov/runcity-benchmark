@@ -60,13 +60,18 @@ def test_the_subagent_judge_works_under_the_same_rubric():
     assert "coordinates" not in agent and "distance" not in agent
 
 
-def test_correct_is_only_for_an_identified_place():
-    """The rule the rubric was tightened for: an answer that calls itself a guess is not a solved riddle."""
-    for rule in ("commits to one specific place", "Take it at its word", "describes the place instead of naming it",
-                 "does not settle on it", "When you hesitate between `correct` and `partial`, give `partial`"):
+def test_an_answer_that_gives_the_riddle_back_is_wrong():
+    """The rules the rubric was tightened for. `correct` needs an identified place; a description of the place,
+    or the riddle's words turned into a name with no real spot behind it, is an unsolved riddle, not a near miss."""
+    for rule in ("commits to one specific place", "An answer that gives the riddle back is no place at all",
+                 "a description of what the place should be like instead of the place",
+                 "its words rearranged, rephrased, translated", "the place was not established",
+                 "ties it to a real spot", "give the lower\none"):
         assert rule in RUBRIC
+    back = RUBRIC[RUBRIC.index("An answer that gives the riddle back"):RUBRIC.index("A name that follows")]
+    assert "it is `wrong` however closely its\nwords agree with the key" in back
     partial = RUBRIC[RUBRIC.index("- `partial`"):RUBRIC.index("- `wrong`")]
-    assert "the place\n  itself was not established" in partial
+    assert "found a real place" in partial and "not established" not in partial and "description" not in partial
 
 
 def test_the_two_solver_agents_differ_only_in_their_tools():
@@ -78,3 +83,4 @@ def test_the_two_solver_agents_differ_only_in_their_tools():
     for head in (web[0], offline[0]):
         assert "effort: xhigh\n" in head and "mcp__rcjudge__*" in head
     assert "lat" not in web[1].split() and "coordinates" not in web[1]
+    assert "is scored as unsolved" in web[1]

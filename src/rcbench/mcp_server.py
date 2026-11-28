@@ -52,7 +52,8 @@ def web_search(task_id: str, queries: list[str]) -> list[dict]:
 def read_pages(task_id: str, urls: list[str]) -> list[dict]:
     """Read the text of web pages by URL. Send several URLs in one call; calls are limited.
     A page that cannot be shown comes back with a status instead of text: no_content (no stored
-    copy), blocked, or not_in_your_search_results (this task only opens pages its searches found)."""
+    copy), blocked, or not_in_your_search_results (this task only opens pages its searches found,
+    and Wikipedia)."""
     return call("read_pages", task_id, urls=urls)
 
 

@@ -6,7 +6,10 @@ import anthropic
 import httpx2
 import pytest
 
+from datetime import date, timedelta
+
 from fakes import EVENT_DAY, FakeClaude, FakeTM, make_task, submit, use
+from rcbench.tasks import latest_cutoff
 from rcbench import grade as G
 from rcbench.agent import SEARCH_TOOL, SYSTEM, _client_tools_only, run_task
 from rcbench.errors import InfraError, PauseRun
@@ -232,3 +235,55 @@ def test_snapshot_is_the_day_before_the_game():
     snap = TASK.snapshot_as_of()
     assert snap.tzinfo and (datetime.fromisoformat(EVENT_DAY).date() - snap.date()).days == 1
     assert isinstance(TimeMachine(snap, None), TimeMachine)
+
+
+GAME = date.fromisoformat(EVENT_DAY)
+
+
+def test_the_web_cutoff_is_never_the_day_of_the_game_or_later():
+    """Three places refuse it: the task's own cutoff, the request layer, and the audit of what was recorded."""
+    assert latest_cutoff(EVENT_DAY) == GAME - timedelta(days=1)
+    assert TASK.snapshot_as_of(3).date() == GAME - timedelta(days=3)
+    for margin in (0, -1):
+        with pytest.raises(ValueError, match="at least 1 day before the game"):
+            TASK.snapshot_as_of(margin)
+
+    at = lambda day: datetime(day.year, day.month, day.day, tzinfo=TASK.snapshot_as_of().tzinfo)  # noqa: E731
+    for day in (GAME, GAME + timedelta(days=1)):          # the request layer, whatever the caller computed
+        with pytest.raises(ValueError, match="not at least one day before the game"):
+            TimeMachine(at(day), None, game_date=GAME)
+        with pytest.raises(ValueError, match="not at least one day before the game"):
+            TimeMachine(None, None, published_before=day, game_date=GAME)
+    assert TimeMachine(at(GAME - timedelta(days=1)), None, game_date=GAME).cutoff == GAME - timedelta(days=1)
+    assert TimeMachine(None, None, published_before=GAME - timedelta(days=1), game_date=GAME).cutoff == GAME - timedelta(days=1)
+    assert TimeMachine(None, None, game_date=GAME).cutoff is None            # the live arm has no cutoff, by design
+
+
+def test_audit_checks_the_recorded_cutoff_and_the_dates_of_what_was_shown():
+    day_before, two_before = (GAME - timedelta(days=1)).isoformat(), (GAME - timedelta(days=2)).isoformat()
+    ok = {"mode": "snapshot", "snapshot": day_before, "transcript": [{"tool": "web_search", "cutoff": day_before, "signs": []}]}
+    assert G.audit(ok, TASK) == []
+    late = {"mode": "dated", "snapshot": EVENT_DAY, "transcript": []}
+    assert G.audit(late, TASK) == [f"the web cutoff {EVENT_DAY} is not at least one day before the game ({EVENT_DAY})"]
+    one_call = {"mode": "snapshot", "snapshot": day_before, "transcript": [{"tool": "web_search", "cutoff": EVENT_DAY, "signs": []}]}
+    assert G.audit(one_call, TASK) == [f"the web cutoff {EVENT_DAY} is not at least one day before the game ({EVENT_DAY})"]
+    assert "is not recorded" in G.audit({"mode": "dated", "snapshot": None, "transcript": []}, TASK)[0]
+    assert G.audit({"mode": "live", "snapshot": None, "transcript": []}, TASK) == []
+    assert G.audit({"mode": "closed", "snapshot": None, "transcript": []}, TASK) == []
+
+    page = lambda d: [{"url": "https://example.org/p", "title": "t", "date": d}]  # noqa: E731
+    sign = f"page dated after the web cutoff {day_before}: https://example.org/p"
+    # a snapshot may hold a page dated on its own day (a date has no time zone); a dated search may not
+    assert G.leak_signs(page(day_before), TASK, "snapshot", cutoff=day_before) == []
+    assert G.leak_signs(page(EVENT_DAY), TASK, "snapshot", cutoff=day_before) == [f"{sign} ({EVENT_DAY})"]
+    assert G.leak_signs(page(day_before), TASK, "dated", cutoff=day_before) == [f"{sign} ({day_before})"]
+    assert G.leak_signs(page(two_before), TASK, "dated", cutoff=day_before) == []
+    assert G.leak_signs(page(EVENT_DAY), TASK, "live") == [] and G.leak_signs(page(None), TASK, "dated") == []
+
+
+def test_a_page_dated_on_the_day_of_the_game_is_flagged():
+    tm = FakeTM(TASK.snapshot_as_of())
+    tm.page_date = EVENT_DAY
+    claude = FakeClaude([("tool_use", [use("web_search", queries=["q"])]), ("tool_use", [submit()])])
+    r = run_task(TASK, "m", "snapshot", tm, client=claude)
+    assert G.audit(r, TASK)[0].startswith("page dated after the web cutoff")

@@ -15,7 +15,7 @@ Every riddle is solved once per arm. An arm is what web the solver gets:
 | Arm | Web | Agent type | Needs |
 |---|---|---|---|
 | `closed` | none at all | `riddle-solver-offline` (has no web tools) | nothing |
-| `dated` | ordinary search, only pages published before the game; reads only pages its searches returned | `riddle-solver` | Perplexity key |
+| `dated` | ordinary search, only pages published before the game; reads only pages its searches returned, and Wikipedia | `riddle-solver` | Perplexity key |
 | `snapshot` | the web as it was stored the day before the game (Time Machine) | `riddle-solver` | Perplexity key and Time Machine quota |
 | `live` | the current web | `riddle-solver` | Perplexity key |
 
@@ -78,6 +78,10 @@ tools, and on runcity.org. A run means something only if no solver sees them, so
      result.
    - `--arms` chooses the arms, for example `--arms closed dated`. `--offline` is the same as
      `--arms closed`: no web at all, no Perplexity key, no quota.
+   - `--margin-days` is how many days before the game the web is cut off (default 1). It cannot
+     be less than 1: the web a solver sees has to end before the day of the game. Do not look for
+     a way around a refusal here; a run that pauses with a message about the cutoff has a setting
+     that must be fixed by the user.
    - The command prints what it left out and why, the code revision and config id it recorded,
      the model and effort to start the solvers with, and the solver ids, each with its agent type.
 
@@ -185,11 +189,12 @@ ones. A run started before ids carried their run keeps its short ids
   `graded = tasks − infra − ungraded`.
 - `place_correct` is the headline: the share of graded riddles where the solver identified the
   place the organisers encoded. The judge gives `correct` only to one specific place the solver
-  committed to. A description of what the place should be like, a name made from the riddle's
-  wording without a real spot behind it, a list of candidates, or an answer the solver itself
-  calls a guess is `partial` at most, and `place_partial` is the share of those and of other near
-  misses. A riddle with no answer is graded as a failure. No coordinates take part: solvers are
-  not asked for them and no distance is measured.
+  committed to. An answer that gives the riddle back is `wrong`: a description of what the place
+  should be like, or the riddle's words rearranged or rephrased into a name with no real spot
+  behind it. `place_partial` is the share of real places that came close: the right
+  neighbourhood, the right place among several candidates, the right place called a guess by the
+  solver itself. A riddle with no answer is graded as a failure. No coordinates take part:
+  solvers are not asked for them and no distance is measured.
 - `reasoning_matches` is the share where the solver found the idea the riddle is built on. A
   correct place with different reasoning is a lucky or alternative solve; look at the judge's comment.
 - `human` is the mean share of teams credited with the same checkpoints on the day of the game.
@@ -206,11 +211,12 @@ ones. A run started before ids carried their run keeps its short ids
 - `canary` counts solvers that stated the on-site answer, which can only be read on the spot:
   in the optional field for it, or in their own reasoning. In the closed arm that points at
   memory, in a web arm at a page that carried it. `knows_answer` is the judge's own suspicion.
-- A `flagged` id had a page in the solver's results that mentions the game or is dated after it,
-  a canary, a transcript with a tool or an id the subagent should not have used, or a solver
-  that ran on another model or effort than the run says. `score_clean` is `place_correct`
-  without the flagged ids. Look at the flags before trusting an id. A foreign tool or a foreign
-  id invalidates the id outright.
+- A `flagged` id had a page in the solver's results that mentions the game or is dated after the
+  web cutoff, a canary, a transcript with a tool or an id the subagent should not have used, or
+  a solver that ran on another model or effort than the run says. `score_clean` is
+  `place_correct` without the flagged ids. Look at the flags before trusting an id. A foreign
+  tool, a foreign id, or a web cutoff that is not at least a day before the game invalidates the
+  id outright. Each row has `game_date` and `snapshot` (the day its web ended) to check by eye.
 - `median_seconds` and `mean_output_tokens` are what a solver spent on one riddle: the time from
   its prompt to its last message, and the tokens it wrote, reasoning included. Per id the row
   also has `input_tokens`, `cache_read_tokens`, `cache_write_tokens`, `thinking_tokens`, `turns`.

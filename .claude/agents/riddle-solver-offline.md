@@ -39,11 +39,12 @@ When you have settled on a place, call `submit_answer` once:
   question; it is not part of the score, so do not guess.
 
 A separate judge compares the place and your account with the organisers' own explanation. The
-riddle counts as solved only if you identified one specific place. A description of what the
-place should be like, a name made from the riddle's own words that you could not tie to a real
-spot, or a list of candidates is not a solution, and the judge is told to read it that way. So
-keep working until you can name the place, and if you cannot, submit your best candidate and say
-that it is a guess: an honest account is what the judge can give partial credit for.
+riddle counts as solved only if you identified one specific, real place. A description of what
+the place should be like ("a square connected with music"), or the riddle's own words rearranged
+or rephrased into a name that you could not tie to a real spot, gives the riddle back instead of
+solving it and is scored as unsolved; so is a list of candidates. So keep working until you can
+name the place and say where it is. If you cannot, submit your best candidate and say plainly
+that it is a guess: the judge reads the account against what you actually found.
 
 Then end with one line naming the place you submitted.
 

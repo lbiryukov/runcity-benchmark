@@ -42,7 +42,7 @@ import json
 import os
 import re
 import time
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 
 from . import grade as G
@@ -51,7 +51,7 @@ from . import trace
 from .errors import InfraError, PauseRun
 from .filters import SNAPSHOT_WINDOW, select
 from .judge import PLACE_VERDICTS, REASONING_VERDICTS, RUBRIC, build_case
-from .tasks import Task, load_tasks
+from .tasks import MIN_MARGIN_DAYS, Task, load_tasks
 from .timemachine import Quota, TimeMachine
 from .timemachine import ToolError as RequestRejected
 
@@ -68,7 +68,8 @@ WEB_TOOLS = ("web_search", "read_pages")
 WEB_NOTE = {
     "snapshot": "web_search and read_pages show the internet as it was on {date}, before the game; nothing later exists there.",
     "dated": "web_search returns only pages published before {date}; the game was played later. read_pages opens only "
-             "pages that your own searches returned, so search for a page before you read it.",
+             "pages that your own searches returned, so search for a page before you read it; Wikipedia is the "
+             "exception, any of its pages can be read by address.",
     "live": "web_search and read_pages use the current internet.",
     "closed": "There is no web access for this task. Rely on what you know.",
 }
@@ -118,6 +119,9 @@ def start_run(home: Path, task_files: list[Path], model: str, arms: tuple[str, .
               with_images: bool = False, allow_old_games: bool = False, effort: str = "xhigh") -> dict:
     if effort not in EFFORTS:
         raise ValueError(f"effort must be one of {EFFORTS}")
+    if margin_days < MIN_MARGIN_DAYS:
+        raise ValueError(f"the web must be cut off at least {MIN_MARGIN_DAYS} day before the game; "
+                         f"margin_days={margin_days} is not allowed")
     arms = tuple(dict.fromkeys(arms))
     tasks = [t for f in task_files for t in load_tasks(f)]
     # The task set must be the same in every arm, so the strictest arm's filter applies to all.
@@ -262,9 +266,16 @@ class Session:
         self._log(run, solver_id, tool, args, output, False, **self._more)
         return output
 
+    def _cutoff(self, run: dict, task: Task) -> datetime:
+        """The instant this run's web ends for this task. A run whose margin is below a day stops here."""
+        try:
+            return task.snapshot_as_of(run["margin_days"])
+        except ValueError as e:
+            raise PauseRun(str(e)) from e
+
     def _get_task(self, run: dict, solver_id: str, arm: str, task: Task) -> dict:
-        date = task.snapshot_as_of(run["margin_days"]).date().isoformat()
-        return {"task_id": solver_id, "game": task.event_title, "web": WEB_NOTE[arm].format(date=date),
+        day = self._cutoff(run, task).date().isoformat() if arm != "closed" else None
+        return {"task_id": solver_id, "game": task.event_title, "web": WEB_NOTE[arm].format(date=day),
                 "checkpoint_text": task.description, "on_site_question": task.question,
                 "web_calls_allowed": 0 if arm == "closed" else _max_requests(run)}
 
@@ -276,16 +287,23 @@ class Session:
         used = sum(1 for c in self.calls(run, solver_id) if c["tool"] in WEB_TOOLS and not c["error"])
         if used >= _max_requests(run):
             raise ToolError("No web calls left for this task. Submit your best answer.")
-        cutoff = task.snapshot_as_of(run["margin_days"])
+        cutoff = self._cutoff(run, task)
         snapshot = cutoff if arm == "snapshot" else None
         if snapshot and datetime.now(timezone.utc) - snapshot > SNAPSHOT_WINDOW:
             raise InfraError("the game left the 365-day snapshot window while the run was open")
-        tm = TimeMachine(snapshot, self.home / "data" / "cache", Quota(self.home / "data" / "quota.json", run["quota"]),
-                         client=self._client, published_before=cutoff.date() if arm == "dated" else None)
+        try:
+            # The live arm has no cutoff by design; for the other two the game's date goes along, and the
+            # request is refused there unless the cutoff is at least a day before it.
+            tm = TimeMachine(snapshot, self.home / "data" / "cache", Quota(self.home / "data" / "quota.json", run["quota"]),
+                             client=self._client, published_before=cutoff.date() if arm == "dated" else None,
+                             game_date=date.fromisoformat(task.event_date) if arm != "live" else None)
+        except ValueError as e:
+            raise PauseRun(f"the web tools refused to work: {e}") from e
+        stamp = {"cutoff": tm.cutoff.isoformat()} if tm.cutoff else {}   # what the request was actually limited to
         if tool == "web_search":
             output = tm.search(**args)
-            self._more = {"cached": tm.last_from_cache}
-            if arm == "dated":
+            self._more = {"cached": tm.last_from_cache, **stamp}
+            if tm.cutoff:
                 self._more["dropped_by_date"] = tm.last_dropped
             return output
         found = None
@@ -293,7 +311,7 @@ class Session:
             found = {r["url"] for c in self.calls(run, solver_id) if c["tool"] == "web_search" and not c["error"]
                      for r in c["output"]}
         output = tm.read(**args, only=found)
-        self._more = {"cached": tm.last_from_cache}
+        self._more = {"cached": tm.last_from_cache, **stamp}
         return output
 
     def _web_search(self, run: dict, solver_id: str, arm: str, task: Task, queries: list[str]) -> list[dict]:
@@ -430,13 +448,13 @@ def resume_run(home: Path, run_dir: Path | None = None, quota: int | None = None
 def _step(call: dict, task: Task, arm: str) -> dict:
     """One tool call as a results row keeps it: what was asked and what came back by title, address and
     date, with the leak signs already read from the full output. The page text stays in `calls/`."""
-    step = {k: call[k] for k in ("at", "tool", "input", "error", "cached", "dropped_by_date") if k in call}
+    step = {k: call[k] for k in ("at", "tool", "input", "error", "cached", "cutoff", "dropped_by_date") if k in call}
     if call["error"]:
         step["message"] = call["output"]
     elif call["tool"] in WEB_TOOLS:
         step["results"] = [{k: item[k] for k in ("url", "title", "date", "last_updated", "status") if item.get(k) is not None}
                            for item in call["output"]]
-        step["signs"] = G.leak_signs(call["output"], task, arm)
+        step["signs"] = G.leak_signs(call["output"], task, arm, cutoff=call.get("cutoff"))
     return step
 
 
@@ -481,7 +499,9 @@ def finish_run(home: Path, transcripts_root: Path | None = None, run_dir: Path |
         seconds = solver.get("seconds")
         row = {"run_id": run.get("run_id"), "config_sha": run.get("config_sha"),
                "task_id": task.id, "solver_id": solver_id, "model": run["model"], "effort": effort, "mode": arm,
+               # the day the web ended for this task, and the game's day it has to precede
                "snapshot": task.snapshot_as_of(run["margin_days"]).date().isoformat() if arm in G.DATED_MODES else None,
+               "game_date": task.event_date,
                "answer": answer, "verdict": verdict, "status": state,
                "searches": ok("web_search"), "reads": ok("read_pages"),
                "cache_hits": sum(bool(c.get("cached")) for c in calls),
@@ -497,7 +517,8 @@ def finish_run(home: Path, transcripts_root: Path | None = None, run_dir: Path |
             row["error"] = interrupted["reason"]
         row.update(G.grade(row, task))
         row["flags"] = G.audit(row, task) + traces[solver_id]["flags"]
-        if any(flag.startswith(("solver called a tool outside", "solver used an id that is not its own"))
+        if any(flag.startswith(("solver called a tool outside", "solver used an id that is not its own",
+                                "the web cutoff"))
                for flag in row["flags"]):
             row["status"] = "invalid"   # it had a way to the answer that the benchmark does not allow
         rows.append(row)

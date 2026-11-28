@@ -9,7 +9,7 @@ import re
 import statistics
 from collections import defaultdict
 
-from .tasks import Task
+from .tasks import Task, latest_cutoff
 from .timemachine import is_denied
 
 # The task was not carried out, so it is neither solved nor failed and stays out of every rate.
@@ -65,16 +65,23 @@ def grade(result: dict, task: Task) -> dict:
     return {"canary": canary(result.get("answer"), task)}
 
 
-def leak_signs(output: list[dict], task: Task, mode: str, deny: tuple[str, ...] = ("runcity.org",)) -> list[str]:
-    """Signs in one tool output that the agent may have been shown the answer rather than left to solve the riddle."""
+def leak_signs(output: list[dict], task: Task, mode: str, deny: tuple[str, ...] = ("runcity.org",),
+               cutoff: str | None = None) -> list[str]:
+    """Signs in one tool output that the agent may have been shown the answer rather than left to solve the riddle.
+
+    `cutoff` is the day the web was cut off at for this call; without it, the latest day allowed for the game.
+    A snapshot may hold a page dated on its own day (a date carries no time zone); a dated search may not.
+    """
     signs: list[str] = []
+    cutoff = cutoff or latest_cutoff(task.event_date).isoformat()
     for item in output:
         url = item.get("url") or ""
         text = f"{item.get('title') or ''} {item.get('snippet') or ''} {item.get('markdown') or ''}".lower()
         if is_denied(url, deny) and item.get("status") != "blocked":
             signs.append(f"denied domain reached the agent: {url}")
-        if (item.get("date") or "") > task.event_date and mode in DATED_MODES:
-            signs.append(f"page dated after the game: {url} ({item['date']})")
+        day = (item.get("date") or "")[:10]
+        if mode in DATED_MODES and day and (day > cutoff if mode == "snapshot" else day >= cutoff):
+            signs.append(f"page dated after the web cutoff {cutoff}: {url} ({day})")
         if "бегущий город" in text or "runcity" in text:
             signs.append(f"page mentions the game: {url}")
     return signs
@@ -83,11 +90,21 @@ def leak_signs(output: list[dict], task: Task, mode: str, deny: tuple[str, ...] 
 def audit(result: dict, task: Task, deny: tuple[str, ...] = ("runcity.org",)) -> list[str]:
     """Everything about a finished task that asks for a human look before its verdict is trusted."""
     flags: list[str] = []
+    mode = result.get("mode")
     for step in result.get("transcript", []):
         if "signs" in step:                              # the row keeps the signs, not the page bodies
             flags += step["signs"]
         elif isinstance(step.get("output"), list):       # a row from before that: the tool output itself
-            flags += leak_signs(step["output"], task, result.get("mode"), deny)
+            flags += leak_signs(step["output"], task, mode, deny, result.get("snapshot"))
+    if mode in DATED_MODES:
+        # The web a solver saw must end at least a day before the game. The cutoff is checked when a run is
+        # opened and again before every request; this reads what was actually recorded, per task and per call.
+        limit = latest_cutoff(task.event_date).isoformat()
+        used = {result.get("snapshot")} | {step.get("cutoff") for step in result.get("transcript", [])}
+        for cutoff in sorted(c for c in used if c and c > limit):
+            flags.append(f"the web cutoff {cutoff} is not at least one day before the game ({task.event_date})")
+        if "snapshot" in result and not result["snapshot"]:
+            flags.append(f"the web cutoff of this {mode} task is not recorded")
     if result.get("canary"):
         flags.append(f"canary: the solver stated the on-site answer ({result['canary']})")
     if result.get("tool_errors"):

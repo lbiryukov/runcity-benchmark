@@ -38,16 +38,18 @@ Reason from the text itself first; use the tools to check facts and to pin down 
 When you have settled on a place, call submit_answer once. A separate judge compares the place and your account \
 with the organisers' own explanation. The riddle counts as solved only if you identified one specific place (the \
 street, building, monument or park), so name it unambiguously and say how the text leads to it, clue by clue. A \
-description of what the place should be like, a name made from the riddle's own words that you could not tie to a \
-real spot, or a list of candidates is not a solution. Keep working until you can name the place; if you cannot, \
-submit your best candidate and say plainly that it is a guess."""
+description of what the place should be like, or the riddle's own words rearranged or rephrased into a name that \
+you could not tie to a real spot, gives the riddle back instead of solving it and is scored as unsolved; so is a \
+list of candidates. Keep working until you can name the place and say where it is; if you cannot, submit your best \
+candidate and say plainly that it is a guess."""
 
 WEB_NOTE = {
     "snapshot": "The web tools show the internet as it was on {date}, before the game took place; nothing later "
                 "exists there. You have at most {calls} web tool calls for this checkpoint, web_search and "
                 "read_pages together.",
     "dated": "web_search returns only pages published before {date}; the game was played later. read_pages opens "
-             "only pages that your own searches returned, so search for a page before you read it. You have at most "
+             "only pages that your own searches returned, so search for a page before you read it; Wikipedia is "
+             "the exception, any of its pages can be read by address. You have at most "
              "{calls} web tool calls for this checkpoint, web_search and read_pages together.",
     "live": "The web tools search the current internet. You have at most {calls} web tool calls for this "
             "checkpoint, web_search and read_pages together.",
@@ -71,7 +73,8 @@ READ_TOOL = {
     "name": "read_pages",
     "description": "Read the text of web pages by URL. Send several URLs in one call; calls are limited. "
                    "A page that cannot be shown comes back with a status instead of text: no_content (no stored "
-                   "copy), blocked, or not_in_your_search_results (in a run that only opens pages its searches found).",
+                   "copy), blocked, or not_in_your_search_results (in a run that only opens pages its searches found, "
+                   "and Wikipedia).",
     "strict": True,
     "input_schema": {
         "type": "object",
@@ -282,9 +285,12 @@ def _execute(name: str, args: dict, tm: TimeMachine | None, task: Task, result: 
         return fail(f"request failed: {e}")
     cached = getattr(tm, "last_from_cache", None)
     result["cache_hits"] += bool(cached)
+    if getattr(tm, "cutoff", None):
+        step["cutoff"] = tm.cutoff.isoformat()            # what the request was actually limited to
     step.update(cached=cached,
                 results=[{k: item.get(k) for k in ("url", "title", "date", "last_updated", "status")
                           if item.get(k) is not None} for item in output],
-                signs=G.leak_signs(output, task, result["mode"], getattr(tm, "deny", ("runcity.org",))))
+                signs=G.leak_signs(output, task, result["mode"], getattr(tm, "deny", ("runcity.org",)),
+                                   step.get("cutoff")))
     left = max_requests - result["searches"] - result["reads"]
     return step, json.dumps({"web_calls_left": left, "results": output}, ensure_ascii=False)

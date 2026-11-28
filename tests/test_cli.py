@@ -149,6 +149,17 @@ def test_dated_mode_searches_by_publication_date_at_the_default_effort(env):
     assert not (env.tmp / "data" / "quota.json").exists()                  # no Time Machine request was counted
 
 
+def test_a_margin_below_one_day_is_refused_on_the_command_line(env, monkeypatch, capsys):
+    env.use(RoutedClaude())
+    for args in (["run", env.tasks_file, "--margin-days", "0"],
+                 ["sub-start", env.tasks_file, "--model", "sonnet", "--margin-days", "0", "--home", env.tmp]):
+        monkeypatch.setattr(sys, "argv", ["rcbench", *map(str, args)])
+        with pytest.raises(SystemExit):
+            cli.main()
+        assert "must be at least 1" in capsys.readouterr().err
+    assert not (env.tmp / "runs").exists()
+
+
 def test_subscription_commands_name_their_run(env, monkeypatch, capsys):
     def sub(*args):
         monkeypatch.setattr(sys, "argv", ["rcbench", *map(str, args), "--home", str(env.tmp)])

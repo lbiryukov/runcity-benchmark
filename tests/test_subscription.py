@@ -269,6 +269,62 @@ def test_the_dated_arm_searches_by_publication_date_and_spends_no_time_machine_q
     assert row["transcript"][2]["dropped_by_date"] == 0 and row["transcript"][2]["results"][0]["last_updated"] == DAY
 
 
+def test_wikipedia_is_read_by_address_in_the_dated_arm(home):
+    run = open_run(home, arms=("dated",))
+    D = f"{run['run_id']}/dated/x2026/cp700"
+    fake = FakePerplexity()
+    s = Session(home, client=fake)
+    assert "Wikipedia" in s.call("get_task", D)["web"]
+    out = s.call("read_pages", D, urls=["https://ru.wikipedia.org/wiki/Казань", "https://example.org/blog"])
+    assert {p["url"]: p["status"] for p in out} == {"https://ru.wikipedia.org/wiki/Казань": "ok",
+                                                   "https://example.org/blog": "not_in_your_search_results"}
+    assert fake.calls[0]["urls"] == ["https://ru.wikipedia.org/wiki/Казань"]
+
+
+def test_the_web_ends_at_least_a_day_before_the_game(home, monkeypatch):
+    monkeypatch.setattr(M, "notify", lambda url, text: None)
+    game = datetime.fromisoformat(DAY).date()
+    for margin in (0, -2):
+        with pytest.raises(ValueError, match="at least 1 day before the game"):
+            open_run(home, margin_days=margin)
+    run = open_run(home, arms=("closed", "dated", "snapshot"))
+    rid = run["run_id"]
+    D, S = f"{rid}/dated/x2026/cp700", f"{rid}/snapshot/x2026/cp700"
+    s = Session(home, client=FakePerplexity())
+    for sid in (D, S):
+        s.call("web_search", sid, queries=["q"])
+        s.call("read_pages", sid, urls=["https://example.org/a"])
+        answer(s, sid)
+    _, rows = finish_run(home, home / "none")
+    by_id = {r["solver_id"]: r for r in rows}
+    for sid in (D, S):
+        row = by_id[sid]
+        # each row says where the web ended and when the game was; each web call says what it was limited to
+        assert row["game_date"] == DAY and row["snapshot"] == (game - timedelta(days=1)).isoformat()
+        assert [x.get("cutoff") for x in row["transcript"]] == [row["snapshot"], row["snapshot"], None]
+        assert row["transcript"][0]["dropped_by_date"] == 0 and row["flags"] == [] and row["status"] == "answered"
+    assert by_id[f"{rid}/closed/x2026/cp700"]["snapshot"] is None
+
+    # a call that was limited to the game's own day makes the task invalid, whatever the run's settings say
+    log = home / run["run_dir"] / "calls" / "snapshot_x2026_cp700.jsonl"
+    lines = [json.loads(x) for x in log.read_text(encoding="utf-8").splitlines()]
+    lines[0]["cutoff"] = DAY
+    log.write_text("\n".join(json.dumps(x, ensure_ascii=False) for x in lines) + "\n", encoding="utf-8")
+    _, rows = finish_run(home, home / "none")
+    bad = {r["solver_id"]: r for r in rows}[S]
+    assert bad["flags"] == [f"the web cutoff {DAY} is not at least one day before the game ({DAY})"]
+    assert bad["status"] == "invalid"
+
+    # a run whose settings were changed to cut the web off on the day of the game stops instead of searching
+    path = home / run["run_dir"] / "run.json"
+    path.write_text(json.dumps({**json.loads(path.read_text(encoding="utf-8")), "margin_days": 0}), encoding="utf-8")
+    fake = FakePerplexity()
+    s = Session(home, client=fake)
+    with pytest.raises(ToolError, match="do not submit an answer"):
+        s.call("web_search", f"{rid}/dated/x2026/cp703", queries=["q"])
+    assert not fake.calls and "at least 1 day before the game" in status(home)["paused"]
+
+
 def test_the_dated_arm_takes_games_older_than_the_snapshot_window(home):
     old = (datetime.now(timezone.utc) - timedelta(days=400)).date().isoformat()
     save_tasks([task(700, event_date=old)], home / "data" / "tasks" / "x2026.jsonl")

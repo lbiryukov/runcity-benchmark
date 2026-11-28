@@ -115,6 +115,12 @@ def is_denied(url: str, deny: tuple[str, ...]) -> bool:
     return any(d.split(".")[0] in url.lower() for d in deny)
 
 
+def is_open(url: str, hosts: tuple[str, ...]) -> bool:
+    """Is this page on a site that may be read by address, without a search having found it?"""
+    host = (urlparse(url).hostname or "").lower()
+    return any(host == h or host.endswith("." + h) for h in hosts)
+
+
 def same_page(url: str) -> str:
     """A URL reduced to what identifies the page, for comparing what was found with what is opened."""
     return url.strip().split("#")[0].rstrip("/").lower()
@@ -124,9 +130,16 @@ class TimeMachine:
     def __init__(self, snapshot_as_of: datetime | None, cache_dir: Path, quota: Quota | None = None,
                  deny: tuple[str, ...] = ("runcity.org",), client=None, max_page_chars: int = 20_000,
                  use_cache: bool = True, retries: int = 3, backoff: float = 5.0,
-                 published_before: date | None = None):
+                 published_before: date | None = None, game_date: date | None = None,
+                 open_hosts: tuple[str, ...] = ("wikipedia.org",)):
         if snapshot_as_of is not None and published_before is not None:
             raise ValueError("a snapshot and a publication-date filter cannot be combined")
+        cutoff = snapshot_as_of.date() if snapshot_as_of is not None else published_before
+        if game_date is not None and cutoff is not None and cutoff > game_date - timedelta(days=1):
+            # Checked here, at the last step before a request, whatever the caller computed.
+            raise ValueError(f"the web cutoff {cutoff.isoformat()} is not at least one day before the game "
+                             f"({game_date.isoformat()})")
+        self.game_date, self.open_hosts = game_date, open_hosts
         if snapshot_as_of is not None:
             if snapshot_as_of.tzinfo is None:
                 raise ValueError("snapshot_as_of needs a time zone")
@@ -203,6 +216,11 @@ class TimeMachine:
         path.write_text(json.dumps(entry, ensure_ascii=False), encoding="utf-8")
         return result
 
+    @property
+    def cutoff(self) -> date | None:
+        """The day the web is cut off at: the snapshot's day, or the publication-date bound. None for the live web."""
+        return self.snapshot_as_of.date() if self.snapshot_as_of is not None else self.published_before
+
     def _snapshot_kwargs(self) -> dict:
         return {"snapshot_as_of": self.snapshot_as_of} if self.snapshot_as_of else {}
 
@@ -231,15 +249,23 @@ class TimeMachine:
         if self.published_before:
             cutoff = self.published_before.isoformat()
             in_time = [r for r in kept if r.get("date") and r["date"][:10] < cutoff]
-            self.last_dropped = len(kept) - len(in_time)
-            kept = in_time
-        return kept
+        elif self.snapshot_as_of:
+            # The stored copy is the cutoff, so an undated result is fine. One dated after the snapshot's day
+            # cannot be a page from before it. (A date on the snapshot's own day can be: dates carry no zone.)
+            cutoff = self.snapshot_as_of.date().isoformat()
+            in_time = [r for r in kept if not r.get("date") or r["date"][:10] <= cutoff]
+        else:
+            in_time = kept
+        self.last_dropped = len(kept) - len(in_time)
+        return in_time
 
     def read(self, urls: list[str], only: set[str] | None = None) -> list[dict]:
         """Read pages. In the dated arm `only` is required: the pages this solver's own searches returned.
 
         A dated search vouches for a page's publication date; a URL from anywhere else has nothing vouching
-        for it, and the page behind it may have been written after the game.
+        for it, and the page behind it may have been written after the game. The exception is `open_hosts`
+        (Wikipedia): an encyclopedia article is not where a game's solutions get published, so any page
+        there may be opened by its address.
         """
         if self.published_before and only is None:
             only = set()
@@ -248,7 +274,7 @@ class TimeMachine:
         for u in urls:
             if is_denied(u, self.deny):
                 out.append({"url": u, "status": "blocked", "title": None, "markdown": ""})
-            elif found is not None and same_page(u) not in found:
+            elif found is not None and same_page(u) not in found and not is_open(u, self.open_hosts):
                 out.append({"url": u, "status": "not_in_your_search_results", "title": None, "markdown": ""})
             else:
                 allowed.append(u)

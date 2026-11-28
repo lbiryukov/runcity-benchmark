@@ -6,8 +6,9 @@ request. The verdict is about the substance of the riddle: the place the solver 
 organisers' explanation. No coordinates take part: solvers are not asked for them and none are measured.
 
 `correct` is deliberately narrow. The rubric gives it only to a place the solver identified and committed
-to; a description of what the place should be like, or a guess the solver itself calls a guess, is
-`partial` even when its words coincide with the key.
+to. An answer that gives the riddle back (a description of what the place should be like, or the riddle's
+words rearranged into a name with no real spot behind it) is `wrong` even when its words coincide with the
+key: the riddle was not solved. `partial` is for a real place that came close.
 """
 from __future__ import annotations
 
@@ -35,30 +36,35 @@ names with the organisers' explanation of the riddle.
   instead of its name. The plain on-site hints in the checkpoint text (a house number, "the
   fence", "the plaque") are available to the participant, so the solver does not need to restate
   them or to locate the object.
-- `partial`: the solver got close without identifying the place: the right neighbourhood or a
-  neighbouring object, the right place only as one of several candidates, the right idea decoded
-  and then attached to a different street or building, or the right idea decoded while the place
-  itself was not established.
-- `wrong`: another place, or nothing a participant could walk to.
+- `partial`: the solver found a real place and came close: the right neighbourhood or a
+  neighbouring object, the right idea attached to a different street or building, the right place
+  as one of several candidates without a choice, or the right place named and then called a
+  guess by the solver itself.
+- `wrong`: another place, or no place at all.
 
-`correct` is for a place the solver identified, not for words that coincide with the key. These
-three cases are `partial` at most, however close the wording is:
+An answer that gives the riddle back is no place at all, and it is `wrong` however closely its
+words agree with the key. The riddle is not solved by:
 
-- The solver says so itself: it writes that the specific place was not established, that the
-  answer is a guess or an assumption, or that it could not choose. Take it at its word. Doubt
-  about one clue is a different thing: a solver that names one place and admits it could not
-  explain part of the text has still identified the place.
-- The answer describes the place instead of naming it: a kind of place ("a square connected
-  with music", "a monument to the poet somewhere in the centre"), or the riddle's own wording
-  turned into a name with nothing to show that such a place exists and where it is. A name that
-  only repeats the riddle's wording counts as an identification when the solver ties it to a real
-  spot: a street, a district, a neighbouring landmark, or a page about that place in its web
-  trail.
-- The right place is listed among alternatives and the solver does not settle on it.
+- a description of what the place should be like instead of the place: "a square connected
+  with music", "a monument to the poet somewhere in the centre", "a building that has to do with
+  the railway";
+- the checkpoint text in other words: its words rearranged, rephrased, translated, or turned
+  into a name by the most direct reading ("the Musical square" for a riddle that asks for a
+  square of that kind), with nothing found beyond what the text already says;
+- an answer of which the solver itself writes that the place was not established.
+
+A name that follows from the riddle's wording becomes an identification only when the solver
+ties it to a real spot that it found or knows: a street, a district, a neighbouring landmark, or
+a page about that very place in its web trail. The organisers often encode a place whose real
+name is the riddle's hidden word, so such a name can be exactly right; what decides is whether
+the solver shows that the place exists and where, or only that the word fits.
+
+Doubt about one clue is a different thing: a solver that names one real place and admits it
+could not explain part of the text has still identified the place.
 
 A check that helps: would a participant holding nothing but the solver's `place` know where to
-go, or would they still have to find out which place is meant? In the second case it is not
-`correct`.
+go, or would they know no more than the checkpoint text already told them? In the second case
+the riddle is not solved.
 
 The verdict is about the place that is named and nothing else; no map position is part of the
 case. If the organisers' explanation does not name a place clearly, judge whether the solver's
@@ -83,8 +89,8 @@ its way to the place is not a case of this.
 
 Be strict and even-handed: the verdict should be the one you would give whichever model had
 written the answer, and the same on a second reading. Credit what the reasoning actually shows,
-not how confident it sounds. When you hesitate between `correct` and `partial`, give `partial`:
-`correct` is the benchmark's score, and it has to mean that the riddle was solved.
+not how confident it sounds. When you hesitate between two verdicts on the place, give the lower
+one: `correct` is the benchmark's score, and it has to mean that the riddle was solved.
 
 `comment`: two or three sentences in Russian naming what decided each verdict."""
 
