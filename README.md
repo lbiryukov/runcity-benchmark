@@ -67,7 +67,8 @@ runcity.org ──scrape──► data/tasks/<игра>.jsonl   загадка, 
 | `src/rcbench/subscription.py` | подписочный режим: прогон в нескольких режимах, журнал вызовов, пауза и возобновление, сборка результата |
 | `src/rcbench/mcp_server.py`, `judge_server.py` | два сервера инструментов: для решателя и для судьи |
 | `src/rcbench/agent.py` | режим API: цикл агента на Claude API и те же три инструмента |
-| `src/rcbench/cli.py` | команды `scrape`, `report`, `review`, `sub-start`, `sub-status`, `sub-resume`, `sub-infra`, `sub-finish`, `check-perplexity`, `run` |
+| `src/rcbench/cli.py` | команды `scrape`, `report`, `review`, `sub-start`, `sub-status`, `sub-resume`, `sub-infra`, `sub-usage`, `sub-finish`, `check-perplexity`, `run` |
+| `src/rcbench/usage.py` | сколько прогон потратил от пятичасового и недельного лимита подписки |
 | `.claude/agents/riddle-solver.md`, `riddle-judge.md` | запертые субагенты: решатель и судья |
 | `.claude/skills/run-benchmark/` | порядок прогона для сессии Claude Code |
 
@@ -246,6 +247,11 @@ place_correct = correct / graded        graded = tasks − infra − ungraded
 4. Между пачками решателей `rcbench sub-status` сохраняет промежуточное состояние и показывает, не встал ли
    прогон на паузу и какие задачи нужно повторить.
 5. `rcbench sub-finish` собирает `results.jsonl` из того, что записали инструменты, а не из рассказов субагентов.
+6. Расход подписки. В начале, после каждой пачки и в конце оркестратор берёт из своих событий
+   `rate_limit_event` загрузку пятичасового и недельного окна и записывает её `rcbench sub-usage` в
+   `runs/<запуск>/usage.jsonl`. `sub-status` и `sub-finish` печатают, сколько процентов каждого лимита ушло на
+   прогон (итог ещё и в `run.json`, поле `usage`). Цифры общие для аккаунта, с точностью до процента; если окно
+   сбросилось между замерами, пятичасовая цифра — оценка снизу.
 
 Инструменты решателя и судьи обслуживают два разных сервера, поэтому решателю ключ с ответами недоступен.
 Перед прогоном навык проверяет обоих субагентов: просит перечислить инструменты и попробовать выйти за их пределы.

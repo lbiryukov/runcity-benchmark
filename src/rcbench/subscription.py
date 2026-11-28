@@ -32,6 +32,7 @@ from pathlib import Path
 
 from . import grade as G
 from . import manifest as M
+from . import usage as U
 from . import trace
 from .errors import InfraError, PauseRun
 from .filters import SNAPSHOT_WINDOW, select
@@ -390,5 +391,9 @@ def finish_run(home: Path, transcripts_root: Path | None = None) -> tuple[Path, 
         run = session.run()   # read again: a tool server may have paused the run while the rows were built
         if not run.get("pause"):
             run["status"] = "completed" if not (left["to_solve"] or left["to_retry"] or left["to_judge"]) else "incomplete"
+        snaps = U.load(run_dir)
+        if snaps:
+            run["usage"] = U.spent(snaps)
+        if snaps or not run.get("pause"):
             M.write(run_dir, run)
     return out, rows

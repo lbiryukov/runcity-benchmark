@@ -28,6 +28,32 @@ tools, and on runcity.org. A run means something only if no solver sees them, so
 - Solve and judge nothing yourself. If a subagent fails, record it as failed.
 - Judges run on Opus for every run, whatever the solvers ran on; the judge agent is pinned to it.
 
+## Subscription usage
+
+Keep track of how much of the subscription's 5-hour and weekly limits the run spends, and report it
+at the end. The numbers come from this session's own `rate_limit_event`s:
+
+1. `get_session` (claude-code-remote server) with no `session_id` gives this session's id.
+2. `list_events` for that id with `kinds: ["rate_limit_event"]` and `limit: 100`. Ask for this kind
+   only. The page holds the newest events; if it has none, page back with `before_id` set to its
+   `first_id`. Take the last (newest) event.
+3. Record its `rate_limit_info.unifiedWindows` with the event's `created_at`:
+
+   ```bash
+   rcbench sub-usage --label batch --observed-at <created_at> <<'EOF'
+   {"five_hour": {...}, "seven_day": {...}}
+   EOF
+   ```
+
+   It keeps the snapshot in `runs/<run>/usage.jsonl` and prints the spend so far.
+
+Take a snapshot with `--label start` right after `sub-start` or `sub-resume` (the first one of every
+session that works on the run: time between sessions is not counted), one after every
+`sub-status`, and one with `--label end` just before `sub-finish`. The figures are the account's,
+in whole percent: anything else the account does meanwhile counts too, and a window that ends
+between two snapshots makes the 5-hour figure a lower bound (shown as `≥`), so snapshot often. If
+the tools are missing (a local session), say so in the report instead of guessing.
+
 ## Steps
 
 1. **Check the setup once per session.** Confirm the `mcp__rcbench__*` and `mcp__rcjudge__*` tools
@@ -68,6 +94,7 @@ tools, and on runcity.org. A run means something only if no solver sees them, so
    - Old games. A game more than 365 days back is refused (`GUARDRAIL` in the output): the web
      snapshot does not reach that far, and without it the result cannot be told apart from leakage.
      Report it to the user; do not work around it.
+   - Right after the run opens, record the first usage snapshot with `--label start`.
    - The run's directory keeps everything that produced it (`run.json`: code revision, settings,
      the agents' instructions and tool descriptions, task file hashes), so nothing about the setup
      needs to be written down by hand.
@@ -83,7 +110,9 @@ tools, and on runcity.org. A run means something only if no solver sees them, so
    ```
 
    It saves a checkpoint (results so far, and the subagents' transcripts copied into the run) and
-   prints where the run stands:
+   prints where the run stands, including the subscription usage spent so far. Then record a usage
+   snapshot (see "Subscription usage"). If the 5-hour figure nears 100%, tell the user before
+   starting the next batch.
 
    - `PAUSED: <reason>` — a budget is spent or the key is rejected, or the web failed for several
      solvers in a row. Start no more solvers on web arms (closed-arm ids may go on). Tell the user
@@ -103,7 +132,7 @@ tools, and on runcity.org. A run means something only if no solver sees them, so
    count as failures. An id whose judge failed stays under `to_judge` and is shown as ungraded,
    not as wrong: start its judge again.
 
-7. **Collect.**
+7. **Collect.** First record the last usage snapshot with `--label end`.
 
    ```bash
    rcbench sub-finish
@@ -128,7 +157,9 @@ tools, and on runcity.org. A run means something only if no solver sees them, so
    checkpoint the same way after the solve phase and whenever the run pauses: the container can
    be reclaimed while a run waits.
 
-   Report the table, the flagged tasks, and anything that went wrong (subagents that did not
+   Report the table, the flagged tasks, the share of the 5-hour and weekly limits the run spent
+   (the `subscription usage` line of `sub-finish`, also kept under `usage` in `run.json`; with the
+   number of window resets and the caveat that it is account-wide), and anything that went wrong (subagents that did not
    start, a pause, ids left unjudged, transcripts not found). Compare arms only within the same
    model and task set.
 
@@ -144,7 +175,7 @@ rcbench sub-resume runs/<run>
 rcbench sub-status
 ```
 
-and carry on from the lists: finished ids are not solved or judged again. Transcripts of the
+record a usage snapshot with `--label start`, and carry on from the lists: finished ids are not solved or judged again. Transcripts of the
 earlier session are only those a checkpoint copied into the run. If the command notes that the
 code changed since the run started, tell the user: the remaining ids are then not strictly
 comparable with the finished ones.
