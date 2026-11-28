@@ -83,6 +83,9 @@ tools, and on runcity.org. A run means something only if no solver sees them, so
    benchmark's own, or a solver that ran on another model than the run's label. Run it in the same
    session as the run, before the session ends: the transcripts live in this container.
 
+   Then commit the run so it outlives the container: `runs/<run>/`, `data/cache/` and
+   `data/quota.json`, on a branch with a draft pull request, without opening the files.
+
    Report the table, the flagged tasks, and anything that went wrong (subagents that did not
    start, quota hit, ids left unjudged, transcripts not found). Compare arms only within the same
    model and task set.
