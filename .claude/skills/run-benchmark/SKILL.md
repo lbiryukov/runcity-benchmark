@@ -60,11 +60,9 @@ tools, and on runcity.org. A run means something only if no solver sees them, so
    it left out and why, the code revision and config id it recorded, and the solver ids.
 
    - Budget. A solver may make up to 100 web calls, searches and page reads together
-     (`--max-requests`). Perplexity's Time Machine quota is 50 searches and 50 page reads in total
-     for the account, not per run; `data/quota.json` holds the count spent so far. With the default
-     cap one solver can use up all that is left, so before starting tell the user what is left and
-     which `--limit` and `--max-requests` you are about to use. A run that exhausts the quota is
-     not lost: it pauses (step 5).
+     (`--max-requests`). There is no local limit on Time Machine requests by default;
+     `data/quota.json` still counts every uncached one. `--quota <n>` sets a limit for a run. If
+     Perplexity itself refuses further requests (429), the run is not lost: it pauses (step 5).
    - Old games. A game more than 365 days back is refused (`GUARDRAIL` in the output): the web
      snapshot does not reach that far, and without it the result cannot be told apart from leakage.
      Report it to the user; do not work around it.

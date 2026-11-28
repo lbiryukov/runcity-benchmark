@@ -355,7 +355,8 @@ def main() -> None:
     r.add_argument("--allow-old-games", action="store_true",
                    help="closed and live modes only: run games older than the 365-day snapshot window")
     r.add_argument("--no-cache", action="store_true", help="do not reuse stored Perplexity answers (costs quota)")
-    r.add_argument("--quota", type=int, default=50, help="Time Machine requests allowed per API, in total")
+    r.add_argument("--quota", type=int, default=None,
+                    help="stop after this many Time Machine requests per API, in total; default: no local limit")
     r.add_argument("--max-infra-streak", type=int, default=3,
                    help="pause the run after this many tasks in a row fail on infrastructure")
     r.add_argument("--notify-url", default=os.environ.get("RCBENCH_NOTIFY_URL"),
@@ -377,7 +378,8 @@ def main() -> None:
                     help="what web the solvers get; every riddle is solved once per arm")
     ss.add_argument("--limit", type=int, help="take only the first N riddles")
     ss.add_argument("--margin-days", type=int, default=1)
-    ss.add_argument("--quota", type=int, default=50, help="Time Machine requests allowed per API, in total")
+    ss.add_argument("--quota", type=int, default=None,
+                    help="stop after this many Time Machine requests per API, in total; default: no local limit")
     ss.add_argument("--max-requests", type=int, default=100,
                     help="web calls (searches and page reads together) one solver may make")
     ss.add_argument("--with-images", action="store_true", help="also take riddles that need a picture")
@@ -409,7 +411,8 @@ def main() -> None:
     rv.set_defaults(func=cmd_review)
 
     cp = sub.add_parser("check-perplexity", help="make one ordinary search to see that the Perplexity key works")
-    cp.add_argument("--quota", type=int, default=50, help="Time Machine requests allowed per API, in total")
+    cp.add_argument("--quota", type=int, default=None,
+                    help="stop after this many Time Machine requests per API, in total; default: no local limit")
     cp.set_defaults(func=cmd_check_perplexity)
 
     a = p.parse_args()

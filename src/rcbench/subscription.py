@@ -74,7 +74,7 @@ def _prompts(home: Path) -> dict:
 
 
 def start_run(home: Path, task_files: list[Path], model: str, arms: tuple[str, ...] = ("closed", "snapshot"),
-              limit: int | None = None, margin_days: int = 1, quota: int = 50, max_requests: int = 100,
+              limit: int | None = None, margin_days: int = 1, quota: int | None = None, max_requests: int = 100,
               with_images: bool = False, allow_old_games: bool = False) -> dict:
     tasks = [t for f in task_files for t in load_tasks(f)]
     # The task set must be the same in every arm, so the strictest arm's filter applies to all.

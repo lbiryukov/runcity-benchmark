@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import os
 import time
 from datetime import datetime, timedelta, timezone
@@ -39,20 +40,20 @@ class ToolError(RuntimeError):
 
 
 class Quota:
-    """Counts uncached Time Machine requests per API across runs."""
+    """Counts uncached Time Machine requests per API across runs; `limit` None counts without stopping."""
 
-    def __init__(self, path: Path, limit: int = 50):
+    def __init__(self, path: Path, limit: int | None = None):
         self.path, self.limit = path, limit
 
     def _load(self) -> dict[str, int]:
         return json.loads(self.path.read_text()) if self.path.exists() else {}
 
     def remaining(self, api: str) -> int:
-        return self.limit - self._load().get(api, 0)
+        return math.inf if self.limit is None else self.limit - self._load().get(api, 0)
 
     def spend(self, api: str) -> None:
         used = self._load()
-        if used.get(api, 0) >= self.limit:
+        if self.limit is not None and used.get(api, 0) >= self.limit:
             raise QuotaExceeded(f"Time Machine budget for {api} is spent ({self.limit} requests)")
         used[api] = used.get(api, 0) + 1
         self.path.parent.mkdir(parents=True, exist_ok=True)
