@@ -5,7 +5,9 @@ __pycache__/
 # The repository is private, so tasks, the search cache and run results are kept in it:
 # that is the benchmark's database. Do not make the repository public with them inside:
 # the tasks are Runcity's texts with answers, and the cache holds copies of third-party pages.
-data/raw/          # downloaded HTML; `rcbench scrape` restores it
-data/run.json      # pointer to the run that is open right now
+# Downloaded HTML; `rcbench scrape` restores it.
+data/raw/
+# Pointer to the run that is open right now.
+data/run.json
 data/cache-check/
 .env
