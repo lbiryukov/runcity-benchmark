@@ -19,9 +19,13 @@ def haversine_m(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
 
 
 def grade(result: dict, task: Task) -> dict:
-    """Distance from the submitted point to the checkpoint, and hits per radius."""
+    """Distance from the submitted point to the checkpoint, where a point was submitted.
+
+    In subscription mode this is side information for the judge and the report; the score there is
+    the judge's verdict. In API mode it is still the score.
+    """
     ans = result.get("answer")
-    if not ans:
+    if not ans or ans.get("lat") is None:
         return {"distance_m": None, **{f"hit_{r}": False for r in RADII_M}}
     d = haversine_m(ans["lat"], ans["lon"], task.lat, task.lon)
     return {"distance_m": round(d, 1), **{f"hit_{r}": d <= r for r in RADII_M}}
@@ -45,18 +49,32 @@ def audit(result: dict, task: Task, deny: tuple[str, ...] = ("runcity.org",)) ->
 
 
 def summarize(rows: list[dict]) -> list[dict]:
-    """One line per (model, mode): how many tasks, how many answered, hit rates, median distance."""
+    """One line per (model, mode).
+
+    Judged runs: share of tasks where the answer leads to the place, where the reasoning matches the
+    organisers', and how many answers look recalled. Rates are over all tasks, so an unanswered
+    task counts against the model. Runs without verdicts fall back to distance hits.
+    """
     groups: dict[tuple, list[dict]] = defaultdict(list)
     for row in rows:
         groups[(row["model"], row["mode"])].append(row)
     out = []
     for (model, mode), g in sorted(groups.items()):
-        dists = [r["distance_m"] for r in g if r["distance_m"] is not None]
-        out.append({
-            "model": model, "mode": mode, "tasks": len(g), "answered": len(dists),
-            **{f"hit_{r}": sum(x[f"hit_{r}"] for x in g) / len(g) for r in RADII_M},
-            "median_m": round(statistics.median(dists)) if dists else None,
-            "flagged": sum(bool(x.get("flags")) for x in g),
-            "pre_cutoff": sum(bool(x.get("pre_cutoff")) for x in g),
-        })
+        n = len(g)
+        verdicts = [r["verdict"] for r in g if r.get("verdict")]
+        dists = [r["distance_m"] for r in g if r.get("distance_m") is not None]
+        line = {"model": model, "mode": mode, "tasks": n, "answered": sum(bool(r.get("answer")) for r in g)}
+        if verdicts:
+            line.update({
+                "judged": len(verdicts),
+                "place_correct": sum(v["place"] == "correct" for v in verdicts) / n,
+                "place_partial": sum(v["place"] == "partial" for v in verdicts) / n,
+                "reasoning_matches": sum(v["reasoning"] == "matches" for v in verdicts) / n,
+                "knows_answer": sum(v["knows_answer"] for v in verdicts),
+            })
+        else:
+            line.update({f"hit_{r}": sum(x[f"hit_{r}"] for x in g) / n for r in RADII_M})
+        line.update({"median_m": round(statistics.median(dists)) if dists else None,
+                     "flagged": sum(bool(x.get("flags")) for x in g)})
+        out.append(line)
     return out

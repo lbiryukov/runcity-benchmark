@@ -1,4 +1,8 @@
-"""Tool server for the `riddle-solver` subagent (stdio). All logic lives in subscription.Session."""
+"""Tool server for the `riddle-solver` subagent (stdio). All logic lives in subscription.Session.
+
+The judge's tools are served by judge_server.py, a separate server, so that a solver allowed
+`mcp__rcbench__*` cannot reach the answer key.
+"""
 from __future__ import annotations
 
 import os
@@ -47,10 +51,16 @@ def read_pages(task_id: str, urls: list[str]) -> list[dict]:
 
 
 @server.tool()
-def submit_answer(task_id: str, place: str, lat: float, lon: float) -> str:
-    """Give the final answer, once: the place the riddle encodes (name and address) and the
-    coordinates of the described object in decimal degrees."""
-    return call("submit_answer", task_id, place=place, lat=lat, lon=lon)
+def submit_answer(task_id: str, place: str, reasoning: str, lat: float | None = None, lon: float | None = None) -> str:
+    """Give the final answer, once.
+
+    place: where a participant should go, concretely enough to get there and find the described
+        object: the name of the place, the street and house or crossing, the landmark.
+    reasoning: how the checkpoint text leads to that place, clue by clue, including what you could
+        not explain. This is judged alongside the place.
+    lat, lon: coordinates of the spot in decimal degrees, if you can place it; leave both out otherwise.
+    """
+    return call("submit_answer", task_id, place=place, reasoning=reasoning, lat=lat, lon=lon)
 
 
 def main() -> None:

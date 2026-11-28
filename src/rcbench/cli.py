@@ -1,4 +1,4 @@
-"""rcbench scrape | run | report | sub-start | sub-finish"""
+"""rcbench scrape | run | report | sub-start | sub-status | sub-finish | check-perplexity"""
 from __future__ import annotations
 
 import argparse
@@ -73,21 +73,43 @@ def cmd_report(a: argparse.Namespace) -> None:
 
 def cmd_sub_start(a: argparse.Namespace) -> None:
     from .subscription import start_run
-    run = start_run(a.home, a.tasks, a.mode, a.model, a.limit, a.margin_days, a.quota)
+    run = start_run(a.home, a.tasks, a.model, tuple(a.arms), a.limit, a.margin_days, a.quota)
     if run["skipped"]:
         print(f"left out: {run['skipped']}")
-    print(f"run {run['run_dir']}: mode {a.mode}, model label {a.model}, {len(run['task_ids'])} tasks")
-    for task_id in run["task_ids"]:
-        print(task_id)
+    print(f"run {run['run_dir']}: model label {a.model}, arms {run['arms']}, "
+          f"{len(run['task_ids'])} riddles, {len(run['solver_ids'])} solver ids")
+    for solver_id in run["solver_ids"]:
+        print(solver_id)
+
+
+def cmd_sub_status(a: argparse.Namespace) -> None:
+    from .subscription import status
+    for what, ids in status(a.home).items():
+        print(f"{what}: {len(ids)}")
+        for i in ids:
+            print(f"  {i}")
 
 
 def cmd_sub_finish(a: argparse.Namespace) -> None:
     from .subscription import finish_run
     path, rows = finish_run(a.home)
     for r in rows:
-        print(f"  {r['task_id']}: {r['status']}, {r['distance_m']} m, {r['searches']} searches, {r['reads']} reads"
+        v = r["verdict"]
+        verdict = f"place {v['place']}, reasoning {v['reasoning']}" + (", knows answer" if v["knows_answer"] else "") if v else "-"
+        print(f"  {r['solver_id']}: {r['status']}; {verdict}; {r['searches']} searches, {r['reads']} reads"
               + (" [flagged]" if r["flags"] else ""))
     print(f"-> {path}")
+
+
+def cmd_check_perplexity(a: argparse.Namespace) -> None:
+    """One ordinary (not Time Machine) search, to see that the key works before a run depends on it."""
+    tm = TimeMachine(None, a.data / "cache-check")
+    try:
+        results = tm.search(["Berlin"], max_results=1)
+    except Exception as e:  # any failure here is the answer the caller wants
+        print(f"Perplexity search failed: {type(e).__name__}: {str(e)[:300]}")
+        raise SystemExit(1)
+    print(f"Perplexity search works ({len(results)} result)")
 
 
 def main() -> None:
@@ -117,17 +139,23 @@ def main() -> None:
 
     ss = sub.add_parser("sub-start", help="subscription mode: open a run for Claude Code subagents")
     ss.add_argument("tasks", nargs="+", type=Path)
-    ss.add_argument("--model", required=True, help="label of the model the subagents will run on, e.g. sonnet")
-    ss.add_argument("--mode", choices=["snapshot", "live", "closed"], default="closed")
-    ss.add_argument("--limit", type=int)
+    ss.add_argument("--model", required=True, help="label of the model the solvers will run on, e.g. sonnet")
+    ss.add_argument("--arms", nargs="+", choices=["closed", "snapshot", "live"], default=["closed", "snapshot"],
+                    help="what web the solvers get; every riddle is solved once per arm")
+    ss.add_argument("--limit", type=int, help="take only the first N riddles")
     ss.add_argument("--margin-days", type=int, default=1)
-    ss.add_argument("--quota", type=int, default=50)
+    ss.add_argument("--quota", type=int, default=50, help="Time Machine requests allowed per API")
     ss.add_argument("--home", type=Path, default=Path.cwd(), help="repository root (where data/ and runs/ live)")
     ss.set_defaults(func=cmd_sub_start)
 
-    sf = sub.add_parser("sub-finish", help="subscription mode: grade the open run")
-    sf.add_argument("--home", type=Path, default=Path.cwd())
-    sf.set_defaults(func=cmd_sub_finish)
+    for name, func, text in (("sub-status", cmd_sub_status, "ids still to solve and to judge"),
+                             ("sub-finish", cmd_sub_finish, "collect the open run into results.jsonl")):
+        sp = sub.add_parser(name, help=f"subscription mode: {text}")
+        sp.add_argument("--home", type=Path, default=Path.cwd())
+        sp.set_defaults(func=func)
+
+    cp = sub.add_parser("check-perplexity", help="make one ordinary search to see that the Perplexity key works")
+    cp.set_defaults(func=cmd_check_perplexity)
 
     a = p.parse_args()
     a.func(a)

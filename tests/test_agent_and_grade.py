@@ -87,11 +87,13 @@ def test_out_of_range_coordinates_are_sent_back():
     assert r["answer"]["lat"] == 52.0 and r["transcript"][0]["error"]
 
 
-def test_haversine_and_summary():
+def test_haversine_and_distance_summary():
     assert abs(G.haversine_m(52.0, 13.0, 52.0, 13.001) - 68.5) < 1
-    rows = [{"model": "m", "mode": "snapshot", "distance_m": 50.0, "hit_100": True, "hit_300": True, "flags": []},
-            {"model": "m", "mode": "snapshot", "distance_m": None, "hit_100": False, "hit_300": False, "flags": ["x"]}]
-    s = G.summarize(rows)[0]
+    rows = [{"model": "m", "mode": "snapshot", "answer": {"lat": 1, "lon": 1}, "distance_m": 50.0,
+             "hit_100": True, "hit_300": True, "flags": []},
+            {"model": "m", "mode": "snapshot", "answer": None, "distance_m": None, "hit_100": False, "hit_300": False,
+             "flags": ["x"]}]
+    s = G.summarize(rows)[0]                     # no verdicts: the API-mode summary by distance
     assert (s["tasks"], s["answered"], s["hit_100"], s["median_m"], s["flagged"]) == (2, 1, 0.5, 50, 1)
 
 

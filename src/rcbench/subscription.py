@@ -1,10 +1,15 @@
-"""Subscription mode: riddles are solved by Claude Code subagents instead of API calls.
+"""Subscription mode: riddles are solved and judged by Claude Code subagents instead of API calls.
 
-The orchestrating session opens a run (`rcbench sub-start`), starts one
-`riddle-solver` subagent per task id, then grades (`rcbench sub-finish`).
-The subagent has no tools except the four served from here, so everything it
-learns about the task and the web passes through this module and is logged.
-The orchestrator only ever handles task ids, never riddle texts or answers.
+One run covers the same riddles in several arms (by default `closed` and
+`snapshot`). The orchestrating session opens the run (`rcbench sub-start`),
+starts a `riddle-solver` subagent per solver id, then a `riddle-judge` subagent
+per answered id, and collects the result (`rcbench sub-finish`).
+
+A solver id is `<arm>/<event>/<checkpoint>`, e.g. `snapshot/berlin2026/cp761`;
+the arm in the id decides what web the solver gets. Solvers and judges have no
+tools except the ones served from here, and the two sets are served by separate
+servers, so a solver cannot reach the answer key the judge works from. The
+orchestrator only ever handles ids.
 """
 from __future__ import annotations
 
@@ -17,28 +22,34 @@ from .tasks import Task, load_tasks, select
 from .timemachine import Quota, QuotaExceeded, TimeMachine
 
 RUN_FILE = Path("data") / "run.json"
+ARMS = ("closed", "snapshot", "live")
 WEB_NOTE = {
     "snapshot": "web_search and read_pages show the internet as it was on {date}, before the game; nothing later exists there.",
     "live": "web_search and read_pages use the current internet.",
-    "closed": "There is no web access in this run: web_search and read_pages are switched off. Rely on what you know.",
+    "closed": "There is no web access for this task: web_search and read_pages are switched off. Rely on what you know.",
 }
+PLACE_VERDICTS = ("correct", "partial", "wrong")
+REASONING_VERDICTS = ("matches", "partial", "different", "none")
 
 
 class ToolError(Exception):
     """Shown to the subagent as a failed tool call."""
 
 
-def start_run(home: Path, task_files: list[Path], mode: str, model: str, limit: int | None = None,
-              margin_days: int = 1, quota: int = 50, max_searches: int = 6, max_reads: int = 4) -> dict:
+def start_run(home: Path, task_files: list[Path], model: str, arms: tuple[str, ...] = ("closed", "snapshot"),
+              limit: int | None = None, margin_days: int = 1, quota: int = 50,
+              max_searches: int = 6, max_reads: int = 4) -> dict:
     tasks = [t for f in task_files for t in load_tasks(f)]
+    # The task set must be the same in every arm, so the strictest arm's filter applies to all.
     # Photo riddles wait until the solver can be shown the picture.
-    picked, skipped = select(tasks, mode, margin_days, limit, with_images=False)
-    run_dir = Path("runs") / f"{datetime.now(timezone.utc):%Y%m%d-%H%M%S}-sub-{model}-{mode}"
+    strictest = "snapshot" if "snapshot" in arms else arms[0]
+    picked, skipped = select(tasks, strictest, margin_days, limit, with_images=False)
+    run_dir = Path("runs") / f"{datetime.now(timezone.utc):%Y%m%d-%H%M%S}-sub-{model}"
     (home / run_dir).mkdir(parents=True, exist_ok=True)
-    run = {"run_dir": str(run_dir), "mode": mode, "model": model, "margin_days": margin_days, "quota": quota,
+    run = {"run_dir": str(run_dir), "model": model, "arms": list(arms), "margin_days": margin_days, "quota": quota,
            "max_searches": max_searches, "max_reads": max_reads,
            "task_files": [str(Path(f).resolve()) for f in task_files], "task_ids": [t.id for t in picked],
-           "skipped": skipped}
+           "solver_ids": [f"{arm}/{t.id}" for arm in arms for t in picked], "skipped": skipped}
     (home / RUN_FILE).parent.mkdir(parents=True, exist_ok=True)
     (home / RUN_FILE).write_text(json.dumps(run, ensure_ascii=False, indent=1), encoding="utf-8")
     return run
@@ -50,102 +61,160 @@ class Session:
     def __init__(self, home: Path, client=None):
         self.home, self._client = home, client
 
-    def _run(self) -> dict:
+    # --- run state -------------------------------------------------------------------------
+
+    def run(self) -> dict:
         path = self.home / RUN_FILE
         if not path.exists():
             raise ToolError("no run is open")
         return json.loads(path.read_text(encoding="utf-8"))
 
-    def _task(self, run: dict, task_id: str) -> Task:
-        if task_id not in run["task_ids"]:
-            raise ToolError(f"unknown task id {task_id!r}")
-        return next(t for f in run["task_files"] for t in load_tasks(Path(f)) if t.id == task_id)
+    def task(self, run: dict, solver_id: str) -> tuple[str, Task]:
+        if solver_id not in run["solver_ids"]:
+            raise ToolError(f"unknown id {solver_id!r}")
+        arm, task_id = solver_id.split("/", 1)
+        return arm, next(t for f in run["task_files"] for t in load_tasks(Path(f)) if t.id == task_id)
 
-    def _paths(self, run: dict, task_id: str) -> tuple[Path, Path]:
-        slug = task_id.replace("/", "_")
-        base = self.home / run["run_dir"]
-        return base / "calls" / f"{slug}.jsonl", base / "answers" / f"{slug}.json"
+    def _path(self, run: dict, kind: str, solver_id: str) -> Path:
+        ext = "jsonl" if kind == "calls" else "json"
+        return self.home / run["run_dir"] / kind / f"{solver_id.replace('/', '_')}.{ext}"
 
-    def _calls(self, run: dict, task_id: str) -> list[dict]:
-        path = self._paths(run, task_id)[0]
+    def calls(self, run: dict, solver_id: str) -> list[dict]:
+        path = self._path(run, "calls", solver_id)
         return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()] if path.exists() else []
 
-    def _log(self, run: dict, task_id: str, tool: str, args: dict, output, error: bool) -> None:
-        path = self._paths(run, task_id)[0]
+    def stored(self, run: dict, kind: str, solver_id: str) -> dict | None:
+        path = self._path(run, kind, solver_id)
+        return json.loads(path.read_text(encoding="utf-8")) if path.exists() else None
+
+    def _store(self, run: dict, kind: str, solver_id: str, value: dict) -> None:
+        path = self._path(run, kind, solver_id)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(value, ensure_ascii=False), encoding="utf-8")
+
+    def _log(self, run: dict, solver_id: str, tool: str, args: dict, output, error: bool) -> None:
+        path = self._path(run, "calls", solver_id)
         path.parent.mkdir(parents=True, exist_ok=True)
         with path.open("a", encoding="utf-8") as f:
             f.write(json.dumps({"tool": tool, "input": args, "output": output, "error": error}, ensure_ascii=False) + "\n")
 
-    def _tm(self, run: dict, task: Task) -> TimeMachine:
-        snapshot = task.snapshot_as_of(run["margin_days"]) if run["mode"] == "snapshot" else None
-        return TimeMachine(snapshot, self.home / "data" / "cache", Quota(self.home / "data" / "quota.json", run["quota"]),
-                           client=self._client)
+    # --- solver tools ----------------------------------------------------------------------
 
-    def call(self, tool: str, task_id: str, **args):
-        """Run one tool call and log it, whether it succeeds or fails."""
-        run = self._run()
-        task = self._task(run, task_id)
+    def call(self, tool: str, solver_id: str, **args):
+        """Run one solver tool call and log it, whether it succeeds or fails."""
+        run = self.run()
+        arm, task = self.task(run, solver_id)
         try:
-            output = getattr(self, f"_{tool}")(run, task, **args)
+            output = getattr(self, f"_{tool}")(run, solver_id, arm, task, **args)
         except ToolError as e:
-            self._log(run, task_id, tool, args, str(e), True)
+            self._log(run, solver_id, tool, args, str(e), True)
             raise
         except QuotaExceeded as e:
             (self.home / run["run_dir"] / "QUOTA_EXCEEDED").write_text(str(e))
-            self._log(run, task_id, tool, args, str(e), True)
+            self._log(run, solver_id, tool, args, str(e), True)
             raise ToolError("The search budget of the whole run is spent. Submit your best answer.") from e
-        self._log(run, task_id, tool, args, output, False)
+        self._log(run, solver_id, tool, args, output, False)
         return output
 
-    def _get_task(self, run: dict, task: Task) -> dict:
+    def _get_task(self, run: dict, solver_id: str, arm: str, task: Task) -> dict:
         date = task.snapshot_as_of(run["margin_days"]).date().isoformat()
-        closed = run["mode"] == "closed"
-        return {"task_id": task.id, "game": task.event_title, "web": WEB_NOTE[run["mode"]].format(date=date),
+        closed = arm == "closed"
+        return {"task_id": solver_id, "game": task.event_title, "web": WEB_NOTE[arm].format(date=date),
                 "checkpoint_text": task.description, "on_site_question": task.question,
                 "search_calls_allowed": 0 if closed else run["max_searches"],
                 "read_calls_allowed": 0 if closed else run["max_reads"]}
 
-    def _budget(self, run: dict, task: Task, tool: str, limit: int) -> None:
-        if run["mode"] == "closed":
-            raise ToolError("There is no web access in this run. Submit your best answer.")
-        used = sum(1 for c in self._calls(run, task.id) if c["tool"] == tool and not c["error"])
+    def _web(self, run: dict, solver_id: str, arm: str, task: Task, tool: str, limit: int) -> TimeMachine:
+        if arm == "closed":
+            raise ToolError("There is no web access for this task. Submit your best answer.")
+        used = sum(1 for c in self.calls(run, solver_id) if c["tool"] == tool and not c["error"])
         if used >= limit:
             raise ToolError(f"No {tool} calls left for this task. Submit your best answer.")
+        snapshot = task.snapshot_as_of(run["margin_days"]) if arm == "snapshot" else None
+        return TimeMachine(snapshot, self.home / "data" / "cache", Quota(self.home / "data" / "quota.json", run["quota"]),
+                           client=self._client)
 
-    def _web_search(self, run: dict, task: Task, queries: list[str]) -> list[dict]:
-        self._budget(run, task, "web_search", run["max_searches"])
-        return self._tm(run, task).search(queries)
+    def _web_search(self, run: dict, solver_id: str, arm: str, task: Task, queries: list[str]) -> list[dict]:
+        return self._web(run, solver_id, arm, task, "web_search", run["max_searches"]).search(queries)
 
-    def _read_pages(self, run: dict, task: Task, urls: list[str]) -> list[dict]:
-        self._budget(run, task, "read_pages", run["max_reads"])
-        return self._tm(run, task).read(urls)
+    def _read_pages(self, run: dict, solver_id: str, arm: str, task: Task, urls: list[str]) -> list[dict]:
+        return self._web(run, solver_id, arm, task, "read_pages", run["max_reads"]).read(urls)
 
-    def _submit_answer(self, run: dict, task: Task, place: str, lat: float, lon: float) -> str:
-        answer_path = self._paths(run, task.id)[1]
-        if answer_path.exists():
+    def _submit_answer(self, run: dict, solver_id: str, arm: str, task: Task, place: str, reasoning: str,
+                       lat: float | None = None, lon: float | None = None) -> str:
+        if self.stored(run, "answers", solver_id):
             raise ToolError("An answer for this task is already recorded.")
-        if not (-90 <= lat <= 90 and -180 <= lon <= 180):
-            raise ToolError("lat must be within -90..90 and lon within -180..180; submit again")
-        answer_path.parent.mkdir(parents=True, exist_ok=True)
-        answer_path.write_text(json.dumps({"place": place, "lat": lat, "lon": lon}, ensure_ascii=False), encoding="utf-8")
+        if not place.strip() or not reasoning.strip():
+            raise ToolError("Both place and reasoning are needed; submit again.")
+        if (lat is None) != (lon is None) or (lat is not None and not (-90 <= lat <= 90 and -180 <= lon <= 180)):
+            raise ToolError("Give both lat (-90..90) and lon (-180..180), or neither; submit again.")
+        self._store(run, "answers", solver_id, {"place": place, "reasoning": reasoning, "lat": lat, "lon": lon})
+        return "recorded"
+
+    # --- judge tools -----------------------------------------------------------------------
+
+    def get_case(self, case_id: str) -> dict:
+        """Everything the judge needs: the riddle, the organisers' key, and what the solver did."""
+        run = self.run()
+        arm, task = self.task(run, case_id)
+        answer = self.stored(run, "answers", case_id)
+        if not answer:
+            raise ToolError("No answer was submitted for this id; there is nothing to judge.")
+        trail = [{"tool": c["tool"], "input": c["input"],
+                  "results": [{"title": r.get("title"), "url": r.get("url")} for r in c["output"]]}
+                 for c in self.calls(run, case_id) if c["tool"] in ("web_search", "read_pages") and not c["error"]]
+        distance = None
+        if answer["lat"] is not None:
+            distance = round(G.haversine_m(answer["lat"], answer["lon"], task.lat, task.lon))
+        return {
+            "case_id": case_id, "game": task.event_title,
+            "solver_had_web": arm != "closed",
+            "checkpoint_text": task.description, "on_site_question": task.question,
+            "key": {"organisers_explanation": task.explanation, "checkpoint_coordinates": [task.lat, task.lon],
+                    "on_site_answers": task.answers},
+            "solver": {"place": answer["place"], "reasoning": answer["reasoning"],
+                       "coordinates": [answer["lat"], answer["lon"]] if answer["lat"] is not None else None,
+                       "distance_to_checkpoint_m": distance, "web_trail": trail},
+        }
+
+    def submit_verdict(self, case_id: str, place: str, reasoning: str, knows_answer: bool, comment: str) -> str:
+        run = self.run()
+        self.task(run, case_id)
+        if not self.stored(run, "answers", case_id):
+            raise ToolError("No answer was submitted for this id; there is nothing to judge.")
+        if self.stored(run, "verdicts", case_id):
+            raise ToolError("A verdict for this case is already recorded.")
+        if place not in PLACE_VERDICTS or reasoning not in REASONING_VERDICTS:
+            raise ToolError(f"place must be one of {PLACE_VERDICTS} and reasoning one of {REASONING_VERDICTS}")
+        self._store(run, "verdicts", case_id, {"place": place, "reasoning": reasoning,
+                                               "knows_answer": bool(knows_answer), "comment": comment})
         return "recorded"
 
 
-def finish_run(home: Path) -> tuple[Path, list[dict]]:
-    """Grade the open run from what the tools logged; the subagents' own reports are not used."""
+def status(home: Path) -> dict[str, list[str]]:
+    """Which ids still need a solver, and which answered ones still need a judge."""
     session = Session(home)
-    run = session._run()
+    run = session.run()
+    answered = [i for i in run["solver_ids"] if session.stored(run, "answers", i)]
+    return {"to_solve": [i for i in run["solver_ids"] if not session.calls(run, i)],
+            "to_judge": [i for i in answered if not session.stored(run, "verdicts", i)]}
+
+
+def finish_run(home: Path) -> tuple[Path, list[dict]]:
+    """Collect the run from what the tools recorded; the subagents' own reports are not used."""
+    session = Session(home)
+    run = session.run()
     rows = []
-    for task_id in run["task_ids"]:
-        task = session._task(run, task_id)
-        calls = session._calls(run, task_id)
-        answer_path = session._paths(run, task_id)[1]
-        answer = json.loads(answer_path.read_text(encoding="utf-8")) if answer_path.exists() else None
+    for solver_id in run["solver_ids"]:
+        arm, task = session.task(run, solver_id)
+        calls = session.calls(run, solver_id)
+        answer = session.stored(run, "answers", solver_id)
+        verdict = session.stored(run, "verdicts", solver_id)
         ok = lambda tool: sum(1 for c in calls if c["tool"] == tool and not c["error"])  # noqa: E731
-        row = {"task_id": task_id, "model": run["model"], "mode": run["mode"],
-               "snapshot": task.snapshot_as_of(run["margin_days"]).date().isoformat() if run["mode"] == "snapshot" else None,
-               "answer": answer,
-               "status": "answered" if answer else ("no_answer" if calls else "not_started"),
+        row = {"task_id": task.id, "solver_id": solver_id, "model": run["model"], "mode": arm,
+               "snapshot": task.snapshot_as_of(run["margin_days"]).date().isoformat() if arm == "snapshot" else None,
+               "answer": answer, "verdict": verdict,
+               "status": ("judged" if verdict else "answered") if answer else ("no_answer" if calls else "not_started"),
                "searches": ok("web_search"), "reads": ok("read_pages"), "transcript": calls}
         row.update(G.grade(row, task))
         row["flags"] = G.audit(row, task)

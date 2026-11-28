@@ -3,6 +3,10 @@
     "rcbench": {
       "command": "python3",
       "args": ["-m", "rcbench.mcp_server"]
+    },
+    "rcjudge": {
+      "command": "python3",
+      "args": ["-m", "rcbench.judge_server"]
     }
   }
 }
