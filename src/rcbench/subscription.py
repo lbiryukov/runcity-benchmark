@@ -76,12 +76,13 @@ def _prompts(home: Path) -> dict:
 
 def start_run(home: Path, task_files: list[Path], model: str, arms: tuple[str, ...] = ("closed", "snapshot"),
               limit: int | None = None, margin_days: int = 1, quota: int = 50, max_requests: int = 100,
-              with_images: bool = False, allow_old_games: bool = False) -> dict:
+              with_images: bool = False, allow_old_games: bool = False, model_cutoff: str | None = None) -> dict:
     tasks = [t for f in task_files for t in load_tasks(f)]
     # The task set must be the same in every arm, so the strictest arm's filter applies to all.
     # Photo riddles wait until the solver can be shown the picture.
     strictest = "snapshot" if "snapshot" in arms else arms[0]
-    picked, excluded, notes = select(tasks, strictest, margin_days, limit, with_images, allow_old_games)
+    picked, excluded, notes = select(tasks, strictest, margin_days, limit, with_images, allow_old_games,
+                                     model_cutoff)
     if not picked:
         raise ValueError("no tasks to run: every checkpoint was excluded. " + " ".join(notes))
     if "snapshot" in arms:
@@ -94,6 +95,7 @@ def start_run(home: Path, task_files: list[Path], model: str, arms: tuple[str, .
     files = {str(Path(f).resolve()): M.sha256_file(Path(f)) for f in task_files}
     config = {"model": model, "arms": list(arms), "margin_days": margin_days, "max_requests": max_requests,
               "with_images": with_images, "allow_old_games": allow_old_games, "limit": limit,
+              "model_cutoff": str(model_cutoff),
               "judge_model": "opus (pinned in .claude/agents/riddle-judge.md)"}
     run = {"run_id": run_dir.name, "run_dir": str(run_dir), "created_at": M.now(), "started_at": time.time(),
            "status": "running", **config, "quota": quota,
