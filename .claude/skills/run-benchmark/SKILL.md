@@ -56,8 +56,10 @@ tools, and on runcity.org. A run means something only if no solver sees them, so
    ```
 
    `--model` is a label and must match the model you start the solvers on. The command prints the
-   solver ids. With Perplexity's Time Machine quota in mind, size `--limit` so the `snapshot` arm
-   fits: a solver may use up to 6 searches and 4 page reads.
+   solver ids. Perplexity's Time Machine quota is 50 searches and 50 page reads in total for the
+   account, not per run; `data/quota.json` holds the count spent so far. Size the run to what is
+   left with `--limit`, `--max-searches` and `--max-reads` (calls one solver may make; defaults 6
+   and 4), and tell the user how much of the quota the run can take before you start it.
 
 5. **Solve.** For each solver id start a `riddle-solver` subagent with the `model` set to the
    run's model and the prompt `Task id: <id>`. A few in parallel is fine. The subagent's reply is

@@ -73,7 +73,8 @@ def cmd_report(a: argparse.Namespace) -> None:
 
 def cmd_sub_start(a: argparse.Namespace) -> None:
     from .subscription import start_run
-    run = start_run(a.home, a.tasks, a.model, tuple(a.arms), a.limit, a.margin_days, a.quota)
+    run = start_run(a.home, a.tasks, a.model, tuple(a.arms), a.limit, a.margin_days, a.quota,
+                    a.max_searches, a.max_reads)
     if run["skipped"]:
         print(f"left out: {run['skipped']}")
     print(f"run {run['run_dir']}: model label {a.model}, arms {run['arms']}, "
@@ -148,6 +149,8 @@ def main() -> None:
     ss.add_argument("--limit", type=int, help="take only the first N riddles")
     ss.add_argument("--margin-days", type=int, default=1)
     ss.add_argument("--quota", type=int, default=50, help="Time Machine requests allowed per API")
+    ss.add_argument("--max-searches", type=int, default=6, help="web_search calls one solver may make")
+    ss.add_argument("--max-reads", type=int, default=4, help="read_pages calls one solver may make")
     ss.add_argument("--home", type=Path, default=Path.cwd(), help="repository root (where data/ and runs/ live)")
     ss.set_defaults(func=cmd_sub_start)
 
