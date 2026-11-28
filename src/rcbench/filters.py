@@ -7,7 +7,7 @@ has not been taken already.
 from __future__ import annotations
 
 import re
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from difflib import SequenceMatcher
 
 from .tasks import Task
@@ -110,14 +110,23 @@ def exclusion_reason(task: Task, with_images: bool = False, ignore_duplicate: bo
 
 
 def select(tasks: list[Task], mode: str, margin_days: int = 1, limit: int | None = None, with_images: bool = False,
-           allow_old_games: bool = False) -> tuple[list[Task], dict[str, int], list[str]]:
+           allow_old_games: bool = False, model_cutoff: date | str | None = None
+           ) -> tuple[list[Task], dict[str, int], list[str]]:
     """The tasks a run covers, how many checkpoints each rule left out, and messages for the operator.
+
+    Guardrail: only games played after the model's knowledge cutoff are run, in every mode and with no way
+    around it. A game from before the cutoff may be in the model's training data, published answers and all,
+    so its result says nothing about solving. The cutoff is required: without it nothing is selected.
 
     Guardrail: the web snapshot reaches 365 days back. An older game has no snapshot arm at all, and a closed
     or live result for it means nothing without an arm that searches the web as it was, so such games are
     refused in those modes; `allow_old_games` lets them through for closed and live only. The `dated` mode
     filters by publication date, which has no such window, so it takes games of any age.
     """
+    if not model_cutoff:
+        raise ValueError("GUARDRAIL: the model's knowledge cutoff is not given (--model-cutoff YYYY-MM-DD); "
+                         "only games played after it may be run")
+    cutoff = date.fromisoformat(model_cutoff) if isinstance(model_cutoff, str) else model_cutoff
     mark_duplicates(tasks)   # again, across everything loaded: the files may come from separate scrapes
     excluded: dict[str, int] = {}
     picked, notes = [], []
@@ -127,6 +136,14 @@ def select(tasks: list[Task], mode: str, margin_days: int = 1, limit: int | None
             excluded[reason] = excluded.get(reason, 0) + 1
         else:
             picked.append(t)
+
+    known = [t for t in picked if date.fromisoformat(t.event_date) <= cutoff]
+    if known:
+        games = sorted({f"{t.event} ({t.event_date})" for t in known})
+        notes.append(f"GUARDRAIL: {len(known)} tasks left out, their games were played on or before the model's "
+                     f"knowledge cutoff {cutoff.isoformat()} and may be known from training: {', '.join(games)}")
+        excluded["game not after the model's knowledge cutoff"] = len(known)
+        picked = [t for t in picked if t not in known]
 
     now = datetime.now(timezone.utc)
     too_old = [t for t in picked if now - t.snapshot_as_of(margin_days) > SNAPSHOT_WINDOW]

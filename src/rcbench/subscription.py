@@ -125,7 +125,8 @@ def local_name(solver_id: str) -> str:
 def start_run(home: Path, task_files: list[Path], model: str, arms: tuple[str, ...] = ("closed", "snapshot"),
               limit: int | None = None, margin_days: int = 1, quota: int | None = None, max_requests: int = 100,
               with_images: bool = False, allow_old_games: bool = False, effort: str = "xhigh",
-              guard_mode: str = "model", guard_model: str = guard.DEFAULT_MODEL) -> dict:
+              guard_mode: str = "model", guard_model: str = guard.DEFAULT_MODEL,
+              model_cutoff: str | None = None) -> dict:
     if effort not in EFFORTS:
         raise ValueError(f"effort must be one of {EFFORTS}")
     if guard_mode not in guard.MODES:
@@ -138,7 +139,8 @@ def start_run(home: Path, task_files: list[Path], model: str, arms: tuple[str, .
     # The task set must be the same in every arm, so the strictest arm's filter applies to all.
     # Photo riddles wait until the solver can be shown the picture.
     strictest = next((arm for arm in ("snapshot", "dated") if arm in arms), arms[0])
-    picked, excluded, notes = select(tasks, strictest, margin_days, limit, with_images, allow_old_games)
+    picked, excluded, notes = select(tasks, strictest, margin_days, limit, with_images, allow_old_games,
+                                     model_cutoff)
     if not picked:
         raise ValueError("no tasks to run: every checkpoint was excluded. " + " ".join(notes))
     if "snapshot" in arms:
@@ -154,7 +156,8 @@ def start_run(home: Path, task_files: list[Path], model: str, arms: tuple[str, .
     files = {str(Path(f).resolve()): M.sha256_file(Path(f)) for f in task_files}
     config = {"model": model, "effort": effort, "arms": list(arms), "margin_days": margin_days,
               "max_requests": max_requests, "with_images": with_images, "allow_old_games": allow_old_games,
-              "limit": limit, "judge_model": "opus (pinned in .claude/agents/riddle-judge.md)",
+              "limit": limit, "model_cutoff": str(model_cutoff),
+              "judge_model": "opus (pinned in .claude/agents/riddle-judge.md)",
               # what keeps the game's own pages from the solvers of the snapshot and dated arms
               "guard": guard_mode, "guard_model": guard_model if guard_mode == "model" else None}
     run = {"schema": SCHEMA, "run_id": run_id, "run_dir": str(run_dir), "created_at": M.now(), "started_at": time.time(),

@@ -8,6 +8,7 @@ from rcbench.tasks import Task
 EVENT_DAY = (datetime.now(timezone.utc) - timedelta(days=40)).date().isoformat()
 BEFORE = (datetime.now(timezone.utc) - timedelta(days=60)).date().isoformat()     # a page from well before the game
 OLD_DAY = (datetime.now(timezone.utc) - timedelta(days=400)).date().isoformat()
+CUTOFF = (datetime.now(timezone.utc) - timedelta(days=500)).date().isoformat()   # before every test game
 
 
 def make_task(cp="700", **kw) -> Task:

@@ -4,7 +4,7 @@ from types import SimpleNamespace as NS
 
 import pytest
 
-from fakes import make_task
+from fakes import CUTOFF, make_task
 from rcbench import guard
 from rcbench import grade as G
 from rcbench.errors import InfraError, PauseRun
@@ -194,7 +194,8 @@ def home(tmp_path):
 
 def test_a_run_withholds_leaks_before_the_solver_sees_them(home, monkeypatch):
     monkeypatch.setattr("rcbench.manifest.notify", lambda url, text: None)
-    run = start_run(home, [home / "data" / "tasks" / "x2026.jsonl"], "sonnet", arms=("closed", "dated", "live"))
+    run = start_run(home, [home / "data" / "tasks" / "x2026.jsonl"], "sonnet", arms=("closed", "dated", "live"),
+                    model_cutoff=CUTOFF)
     assert (run["guard"], run["guard_model"], run["config"]["guard"]) == ("model", "haiku", "model")
     assert "Ты — фильтр" in run["prompts"]["guard"]["prompt"]
     rid = run["run_id"]
@@ -232,7 +233,7 @@ def test_a_run_withholds_leaks_before_the_solver_sees_them(home, monkeypatch):
 
 def test_a_failed_check_interrupts_the_task_instead_of_showing_the_page(home, monkeypatch):
     monkeypatch.setattr("rcbench.manifest.notify", lambda url, text: None)
-    run = start_run(home, [home / "data" / "tasks" / "x2026.jsonl"], "sonnet", arms=("dated",))
+    run = start_run(home, [home / "data" / "tasks" / "x2026.jsonl"], "sonnet", arms=("dated",), model_cutoff=CUTOFF)
     D = f"{run['run_id']}/dated/x2026/cp700"
     s = Session(home, client=Pages("2020-01-01"), checker=FakeChecker(fail=InfraError("the leak check failed: timeout")))
     from rcbench.subscription import ToolError, status
@@ -243,7 +244,8 @@ def test_a_failed_check_interrupts_the_task_instead_of_showing_the_page(home, mo
 
 
 def test_a_run_from_before_the_check_goes_on_without_it(home):
-    run = start_run(home, [home / "data" / "tasks" / "x2026.jsonl"], "sonnet", arms=("dated",), guard_mode="off")
+    run = start_run(home, [home / "data" / "tasks" / "x2026.jsonl"], "sonnet", arms=("dated",), guard_mode="off",
+                    model_cutoff=CUTOFF)
     path = home / run["run_dir"] / "run.json"
     old = {k: v for k, v in json.loads(path.read_text(encoding="utf-8")).items() if k not in ("guard", "guard_model")}
     path.write_text(json.dumps(old), encoding="utf-8")

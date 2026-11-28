@@ -1,7 +1,7 @@
 import asyncio
 import json
 import sys
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from types import SimpleNamespace as NS
 
 import pytest
@@ -56,6 +56,7 @@ def home(tmp_path):
 
 def open_run(home, model="sonnet", **kw):
     """A run without the leak check, so that no test reaches a real model; the tests of the check ask for it."""
+    kw.setdefault("model_cutoff", (datetime.now(timezone.utc) - timedelta(days=500)).date().isoformat())
     return start_run(home, [home / "data" / "tasks" / "x2026.jsonl"], model, **{"guard_mode": "off", **kw})
 
 
@@ -547,6 +548,17 @@ def test_an_older_game_is_refused_in_every_arm(home):
     with pytest.raises(ValueError):
         open_run(home, arms=("closed", "snapshot"), allow_old_games=True)      # never with a snapshot arm
     assert open_run(home, arms=("closed",), allow_old_games=True)["task_ids"] == ["x2026/cp700"]
+
+
+def test_a_game_from_before_the_model_cutoff_is_refused_in_every_arm(home):
+    with pytest.raises(ValueError, match="cutoff is not given"):
+        open_run(home, model_cutoff=None)
+    for arms in (("closed", "snapshot"), ("closed",), ("live",)):
+        with pytest.raises(ValueError, match="knowledge cutoff"):
+            open_run(home, arms=arms, model_cutoff=DAY, allow_old_games=True)    # the game day itself is not after it
+    day_before = (date.fromisoformat(DAY) - timedelta(days=1)).isoformat()
+    run = open_run(home, model_cutoff=day_before)
+    assert run["task_ids"] and run["config"]["model_cutoff"] == day_before
 
 
 def test_a_spent_budget_pauses_the_run_and_the_task_is_not_scored(home, monkeypatch):
