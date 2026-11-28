@@ -2,8 +2,12 @@
 __pycache__/
 *.egg-info/
 .pytest_cache/
-# Scraped Runcity content, search cache and run outputs stay local:
-# the tasks are Runcity's texts, and the cache holds third-party page copies.
-data/
-runs/
+# The repository is private, so tasks, the search cache and run results are kept in it:
+# that is the benchmark's database. Do not make the repository public with them inside:
+# the tasks are Runcity's texts with answers, and the cache holds copies of third-party pages.
+# Downloaded HTML; `rcbench scrape` restores it.
+data/raw/
+# Pointer to the run that is open right now.
+data/run.json
+data/cache-check/
 .env
