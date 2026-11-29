@@ -4,7 +4,7 @@
   "run_dir": "runs/20261129-160216-sub-opus",
   "created_at": "2026-11-29T16:02:17+00:00",
   "started_at": 1795968137.1626256,
-  "status": "running",
+  "status": "incomplete",
   "model": "opus",
   "effort": "xhigh",
   "arms": [
@@ -262,7 +262,7 @@
     "needs an external page": 1
   },
   "notes": [],
-  "updated_at": "2026-11-29T21:03:26+00:00",
+  "updated_at": "2026-11-29T21:20:09+00:00",
   "usage": {
     "five_hour": {
       "spent_pct": 105.0,
