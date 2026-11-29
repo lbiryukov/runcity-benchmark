@@ -669,3 +669,16 @@ def test_on_site_answer_in_the_submission_raises_the_canary(home):
     flagged = {r["solver_id"]: (r["canary"], r["flags"]) for r in rows if r["canary"]}
     assert set(flagged) == {C, C3}
     assert flagged[C] == ("strong", ["canary: the solver stated the on-site answer (strong)"])
+
+
+def test_call_log_survives_unicode_line_separators(tmp_path):
+    # a page's text may carry U+2028/U+2029/U+0085; json.dumps(ensure_ascii=False) keeps them raw, and
+    # str.splitlines() would cut the record there, so a solver's next tool call could not read its own log
+    s = Session(tmp_path)
+    run = {"run_dir": "runs/r"}
+    sid = "20261129-000000-sub-x/dated/x2026/cp1"
+    s._log(run, sid, "read_pages", {"urls": ["u"]}, "строка другая третья\x85конец", False)
+    s._log(run, sid, "web_search", {"queries": ["q"]}, [], False)
+    calls = s.calls(run, sid)
+    assert [c["tool"] for c in calls] == ["read_pages", "web_search"]
+    assert calls[0]["output"].endswith("конец")

@@ -40,7 +40,7 @@ TOKENS = {"input_tokens": "input_tokens", "output_tokens": "output_tokens",
 
 def _lines(path: Path) -> list[dict]:
     out = []
-    for line in path.read_text(encoding="utf-8").splitlines():
+    for line in path.read_text(encoding="utf-8").split("\n"):  # not splitlines(): U+2028 inside a record
         try:
             out.append(json.loads(line))
         except json.JSONDecodeError:
