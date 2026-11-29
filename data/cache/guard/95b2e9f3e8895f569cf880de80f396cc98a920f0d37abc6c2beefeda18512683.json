@@ -1,0 +1,1 @@
+{"leak": false, "reason": "Транспортная страница Moovit о проезде до Дигоми; не упоминает игру или КП.", "url": "https://moovitapp.com/index/en/public_transit-Digomi-Tbilisi-site_179988661-1906", "task": "tbilisi2026/cp311", "model": "haiku", "version": 1, "at": "2026-11-29T11:37:31+00:00"}
