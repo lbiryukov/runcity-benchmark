@@ -222,7 +222,8 @@ class Session:
 
     def calls(self, run: dict, solver_id: str) -> list[dict]:
         path = self._path(run, "calls", solver_id)
-        return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()] if path.exists() else []
+        # split on "\n" only: str.splitlines() also breaks on U+2028 and the like, which pages carry and json.dumps keeps raw
+        return [json.loads(line) for line in path.read_text(encoding="utf-8").split("\n") if line] if path.exists() else []
 
     def stored(self, run: dict, kind: str, solver_id: str) -> dict | None:
         path = self._path(run, kind, solver_id)
