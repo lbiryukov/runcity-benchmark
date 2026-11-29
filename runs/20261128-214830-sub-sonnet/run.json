@@ -208,5 +208,18 @@
     "duplicate of an earlier task": 1
   },
   "notes": [],
-  "updated_at": "2026-11-28T21:48:31+00:00"
+  "updated_at": "2026-11-29T07:24:20+00:00",
+  "resumes": [
+    {
+      "at": "2026-11-29T07:24:20+00:00",
+      "code": {
+        "git_commit": "450a5d6d94324c912d2ba3f1405b84fc8c81d613",
+        "git_branch": "claude/eloquent-hamilton-jfn6z6",
+        "git_dirty": true
+      },
+      "retried": [],
+      "code_changed": true,
+      "tasks_changed": []
+    }
+  ]
 }

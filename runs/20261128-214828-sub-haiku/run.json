@@ -4,7 +4,7 @@
   "run_dir": "runs/20261128-214828-sub-haiku",
   "created_at": "2026-11-28T21:48:29+00:00",
   "started_at": 1795902509.298534,
-  "status": "incomplete",
+  "status": "running",
   "model": "haiku",
   "effort": "xhigh",
   "arms": [
@@ -208,7 +208,7 @@
     "duplicate of an earlier task": 1
   },
   "notes": [],
-  "updated_at": "2026-11-28T22:21:45+00:00",
+  "updated_at": "2026-11-29T07:24:04+00:00",
   "usage": {
     "five_hour": {
       "spent_pct": 6.0,
@@ -226,5 +226,20 @@
       "five_hour": 82.0,
       "seven_day": 30.0
     }
-  }
+  },
+  "resumes": [
+    {
+      "at": "2026-11-29T07:24:04+00:00",
+      "code": {
+        "git_commit": "450a5d6d94324c912d2ba3f1405b84fc8c81d613",
+        "git_branch": "claude/eloquent-hamilton-jfn6z6",
+        "git_dirty": true
+      },
+      "retried": [
+        "20261128-214828-sub-haiku/dated/kazan2026/cp304"
+      ],
+      "code_changed": true,
+      "tasks_changed": []
+    }
+  ]
 }
