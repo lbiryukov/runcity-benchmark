@@ -4,7 +4,7 @@
   "run_dir": "runs/20261129-100839-sub-opus",
   "created_at": "2026-11-29T10:08:40+00:00",
   "started_at": 1795946920.1280913,
-  "status": "running",
+  "status": "incomplete",
   "model": "opus",
   "effort": "xhigh",
   "arms": [
@@ -192,5 +192,23 @@
     "needs a picture": 11
   },
   "notes": [],
-  "updated_at": "2026-11-29T10:08:40+00:00"
+  "updated_at": "2026-11-29T11:13:05+00:00",
+  "usage": {
+    "five_hour": {
+      "spent_pct": 4.0,
+      "resets": 1,
+      "lower_bound": true
+    },
+    "seven_day": {
+      "spent_pct": 1.0,
+      "resets": 0,
+      "lower_bound": false
+    },
+    "snapshots": 2,
+    "segments": 1,
+    "now": {
+      "five_hour": 4.0,
+      "seven_day": 47.0
+    }
+  }
 }
