@@ -215,23 +215,23 @@
     "needs a picture": 11
   },
   "notes": [],
-  "updated_at": "2026-11-29T12:33:15+00:00",
+  "updated_at": "2026-11-29T12:38:52+00:00",
   "usage": {
     "five_hour": {
-      "spent_pct": 63.0,
+      "spent_pct": 73.0,
       "resets": 1,
       "lower_bound": true
     },
     "seven_day": {
-      "spent_pct": 9.0,
+      "spent_pct": 10.0,
       "resets": 0,
       "lower_bound": false
     },
-    "snapshots": 8,
+    "snapshots": 10,
     "segments": 1,
     "now": {
-      "five_hour": 59.0,
-      "seven_day": 55.0
+      "five_hour": 69.0,
+      "seven_day": 56.0
     }
   }
 }
