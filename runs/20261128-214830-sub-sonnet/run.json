@@ -208,7 +208,7 @@
     "duplicate of an earlier task": 1
   },
   "notes": [],
-  "updated_at": "2026-11-29T07:28:30+00:00",
+  "updated_at": "2026-11-29T07:33:16+00:00",
   "resumes": [
     {
       "at": "2026-11-29T07:24:20+00:00",
@@ -224,7 +224,7 @@
   ],
   "usage": {
     "five_hour": {
-      "spent_pct": 0.0,
+      "spent_pct": 4.0,
       "resets": 0,
       "lower_bound": false
     },
@@ -233,10 +233,10 @@
       "resets": 0,
       "lower_bound": false
     },
-    "snapshots": 2,
+    "snapshots": 3,
     "segments": 2,
     "now": {
-      "five_hour": 5.0,
+      "five_hour": 9.0,
       "seven_day": 35.0
     }
   }
