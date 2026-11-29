@@ -72,3 +72,10 @@ def test_short_texts_are_not_compared():
     b = make_task("2", description="См. рисунок. Найдите памятник.", explanation="Загадана Waldstraße")
     mark_duplicates([a, b])
     assert b.duplicate_of == ""
+
+
+def test_city_from_title_and_the_st_petersburg_main_game():
+    assert make_task(event="kazan2026", event_title="Бегущий Город Казань 2026").city == "Казань"
+    # the main St Petersburg game names no city: title "Бегущий Город 2026", slug "2026"
+    assert make_task(event="2026", event_title="Бегущий Город 2026").city == "Санкт-Петербург"
+    assert make_task(event="neva2026", event_title="Города на Неве").city == "Города на Неве"
