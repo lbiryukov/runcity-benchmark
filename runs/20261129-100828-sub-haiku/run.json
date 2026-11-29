@@ -215,22 +215,22 @@
     "needs a picture": 11
   },
   "notes": [],
-  "updated_at": "2026-11-29T11:08:16+00:00",
+  "updated_at": "2026-11-29T11:17:35+00:00",
   "usage": {
     "five_hour": {
-      "spent_pct": 4.0,
-      "resets": 0,
-      "lower_bound": false
+      "spent_pct": 8.0,
+      "resets": 1,
+      "lower_bound": true
     },
     "seven_day": {
       "spent_pct": 1.0,
       "resets": 0,
       "lower_bound": false
     },
-    "snapshots": 3,
+    "snapshots": 4,
     "segments": 1,
     "now": {
-      "five_hour": 95.0,
+      "five_hour": 4.0,
       "seven_day": 47.0
     }
   }
