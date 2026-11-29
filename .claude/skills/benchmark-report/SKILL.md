@@ -13,7 +13,9 @@ What the page shows: a run filter (multiple choice), the share of riddles whose 
 `correct` by model and arm, the weakest model that solved each riddle (1 Haiku … 4 Fable, 0 nobody)
 against the share of teams credited with it, with an arm switch (no `live`), and a table of riddles
 with one mark per model, arm and run; a mark opens the card with the answer, the reasoning, the
-searches and pages read, and the judge's verdict.
+searches and pages read, and the judge's verdict. A dot on a mark is a canary signal (the solver's
+text holds the on-site answer), and the last block of the page counts the signals in the selected
+runs, `live` included, with a button to each card. The canary does not enter the share solved.
 
 ## Rules
 

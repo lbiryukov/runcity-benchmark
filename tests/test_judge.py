@@ -74,6 +74,17 @@ def test_an_answer_that_gives_the_riddle_back_is_wrong():
     assert "нашёл реальное место" in partial and "не установлено" not in partial and "описание" not in partial
 
 
+def test_a_right_place_called_a_guess_is_solved_and_a_right_path_short_of_the_place_is_partial():
+    """Without the web a solver cannot check anything, and an honest one says so. Its doubt is not the score:
+    the right place with the right reasoning is solved; the right reasoning that names no single place is not."""
+    correct = RUBRIC[RUBRIC.index("- `correct`"):RUBRIC.index("- `partial`")]
+    partial = RUBRIC[RUBRIC.index("- `partial`"):RUBRIC.index("- `wrong`")]
+    assert "о собственной уверенности оценку не меняют" in correct and "«это догадка»" in correct
+    assert "догадк" not in partial
+    assert "не доведённый до точки" in partial and "не выбрал между гипотезами" in partial
+    assert "ответ без единого конкретного места" in RUBRIC
+
+
 def test_the_judge_weighs_the_answer_by_the_city_of_the_game():
     case = build_case("r/snapshot/x2026/cp700", TASK, ANSWER, True, [])
     assert case["city"] == "Икс" and case["game"] == "Бегущий Город Икс 2026"

@@ -165,7 +165,7 @@ TEMPLATE = r"""<!doctype html>
   --page: #f9f9f9; --surface: #ffffff; --ink: #191919; --ink-2: #666666; --grid: #e7e7e7; --axis: #c2c2c2;
   --ring: rgba(11,11,11,0.10); --wash: rgba(11,11,11,0.04); --accent: #257de0;
   --arm-closed: #257de0; --arm-snapshot: #f47230; --arm-dated: #00b894; --arm-live: #f2a600;
-  --good: #0aac23; --warn: #fbb315; --bad: #dc3c3d; --none: #c2c2c2; --good-ink: #006c10;
+  --good: #0aac23; --warn: #fbb315; --bad: #dc3c3d; --none: #c2c2c2; --good-ink: #006c10; --canary: #7c4ddb;
 }
 @media (prefers-color-scheme: dark) {
   :root:where(:not([data-theme="light"])) {
@@ -173,7 +173,7 @@ TEMPLATE = r"""<!doctype html>
     --page: #0b0b0b; --surface: #191919; --ink: #efefef; --ink-2: #9c9c9c; --grid: #303030; --axis: #474747;
     --ring: rgba(255,255,255,0.10); --wash: rgba(255,255,255,0.05); --accent: #338ced;
     --arm-closed: #338ced; --arm-snapshot: #e76624; --arm-dated: #00a888; --arm-live: #d28e05;
-    --none: #474747; --good-ink: #53c556;
+    --none: #474747; --good-ink: #53c556; --canary: #a98bf5;
   }
 }
 :root[data-theme="dark"] {
@@ -181,7 +181,7 @@ TEMPLATE = r"""<!doctype html>
   --page: #0b0b0b; --surface: #191919; --ink: #efefef; --ink-2: #9c9c9c; --grid: #303030; --axis: #474747;
   --ring: rgba(255,255,255,0.10); --wash: rgba(255,255,255,0.05); --accent: #338ced;
   --arm-closed: #338ced; --arm-snapshot: #e76624; --arm-dated: #00a888; --arm-live: #d28e05;
-  --none: #474747; --good-ink: #53c556;
+  --none: #474747; --good-ink: #53c556; --canary: #a98bf5;
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--page); color: var(--ink);
@@ -235,6 +235,12 @@ tr.hl td { background: var(--wash); }
 .mark.wrong { background: transparent; color: var(--bad); box-shadow: inset 0 0 0 1.5px var(--bad); }
 .mark.infra, .mark.ungraded { background: transparent; color: var(--ink-2); box-shadow: inset 0 0 0 1.5px var(--none); }
 .mark:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.mark.canary { position: relative; }
+.mark.canary::after, .dot-canary { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--canary);
+                                   border: 1.5px solid var(--surface); }
+.mark.canary::after { position: absolute; top: -4px; right: -4px; }
+.dot-canary { display: inline-block; vertical-align: -1px; }
+.canary-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .dash { color: var(--none); }
 .bar { display: inline-block; height: 6px; border-radius: 3px; background: var(--accent); vertical-align: middle; margin-right: 6px; }
 dialog { border: 1px solid var(--ring); border-radius: 14px; padding: 0; width: min(860px, calc(100vw - 32px));
@@ -295,8 +301,17 @@ details summary { cursor: pointer; color: var(--accent); }
   <section class="card">
     <h2>Загадки</h2>
     <p class="sub">✓ — место верно, ≈ — рядом, ✗ — неверно, ? — нет вердикта или сбой. Нажмите на значок, чтобы открыть
-      карточку решения. Несколько значков в ячейке — несколько прогонов.</p>
+      карточку решения. Несколько значков в ячейке — несколько прогонов. <span class="dot-canary"></span> в углу
+      значка — сигнал канарейки (см. внизу страницы).</p>
     <div class="tablewrap"><table id="tasks"></table></div>
+  </section>
+
+  <section class="card">
+    <h2>Сигналы канарейки</h2>
+    <p class="sub">Канарейка срабатывает, когда в тексте решателя встречается ответ на вопрос, который задают на месте:
+      его можно прочитать только там, поэтому совпадение — повод проверить, не вспомнила ли модель разбор игры и не
+      попался ли он ей в поиске. На долю решённых загадок сигнал не влияет.</p>
+    <div id="canary"></div>
   </section>
 </main>
 
@@ -476,8 +491,8 @@ function drawTable() {
     for (const m of models) arms.forEach((a, i) => {
       const cell = R.map((r, idx) => [r, idx]).filter(([r]) => r.task === t.id && r.model === m && r.arm === a);
       h += `<td class="marks${i ? "" : " first"}">` + (cell.length ? cell.map(([r]) =>
-        `<button class="mark ${esc(r.outcome)}" data-i="${D.results.indexOf(r)}" aria-label="${esc(mlabel(m))} ${esc(a)}: ${esc(OUTCOME[r.outcome] || r.outcome)}"` +
-        ` data-tip="${esc(`<b>${mlabel(m)} · ${a}</b><br>${OUTCOME[r.outcome] || r.outcome}<br><span class='muted'>${r.run}</span>`)}">${SYMBOL[r.outcome] || "?"}</button>`).join("")
+        `<button class="mark ${esc(r.outcome)}${r.canary ? " canary" : ""}" data-i="${D.results.indexOf(r)}" aria-label="${esc(mlabel(m))} ${esc(a)}: ${esc(OUTCOME[r.outcome] || r.outcome)}${r.canary ? ", сигнал канарейки" : ""}"` +
+        ` data-tip="${esc(`<b>${mlabel(m)} · ${a}</b><br>${OUTCOME[r.outcome] || r.outcome}${r.canary ? "<br>сигнал канарейки: назван ответ на месте" : ""}<br><span class='muted'>${r.run}</span>`)}">${SYMBOL[r.outcome] || "?"}</button>`).join("")
         : '<span class="dash">—</span>') + "</td>";
     });
     h += "</tr>";
@@ -487,6 +502,16 @@ function drawTable() {
   el.querySelectorAll(".mark").forEach(b => b.onclick = () => { hideTip(); openCard(D.results[+b.dataset.i]); });
   document.getElementById("sort-human").onclick = () => { sortBy = sortBy === "human" ? "id" : "human"; drawTable(); };
   bindTips(el);
+}
+
+// ---------- canary notice ----------
+function drawCanary() {
+  const R = rows(), hit = R.filter(r => r.canary), el = document.getElementById("canary");
+  if (!R.length) { el.innerHTML = '<div class="empty">Нет данных для выбранных прогонов</div>'; return; }
+  if (!hit.length) { el.innerHTML = `<p>В выбранных прогонах сигналов нет (решений: ${R.length}).</p>`; return; }
+  el.innerHTML = `<p><b>Сигналов: ${hit.length}</b> из ${R.length} решений в выбранных прогонах. Нажмите, чтобы открыть карточку.</p>` +
+    `<div class="canary-list">${hit.map(r => `<button class="btn" data-i="${D.results.indexOf(r)}">${esc(mlabel(r.model))} · ${esc(r.arm)} · ${esc(r.task)}</button>`).join("")}</div>`;
+  el.querySelectorAll("button").forEach(b => b.onclick = () => openCard(D.results[+b.dataset.i]));
 }
 
 // ---------- card ----------
@@ -532,7 +557,7 @@ function refresh() {
   const R = rows();
   document.getElementById("summary").textContent =
     `Прогонов выбрано: ${selected.size} из ${D.runs.length} · загадок: ${new Set(R.map(r => r.task)).size} · решений: ${R.length}`;
-  drawBars(); drawScatterArms(); drawScatter(); drawTable();
+  drawBars(); drawScatterArms(); drawScatter(); drawTable(); drawCanary();
 }
 drawRuns(); refresh();
 })();

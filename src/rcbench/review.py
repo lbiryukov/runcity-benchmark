@@ -10,7 +10,7 @@ from .tasks import Task, load_tasks
 
 def build(results: Path, task_files: list[Path]) -> str:
     tasks: dict[str, Task] = {t.id: t for f in task_files for t in load_tasks(f)}
-    rows = [json.loads(line) for line in results.read_text(encoding="utf-8").splitlines() if line.strip()]
+    rows = [json.loads(line) for line in results.read_text(encoding="utf-8").split("\n") if line.strip()]
     rows.sort(key=lambda r: (r["task_id"], r["mode"]))
     out = [f"# Сверка судьи: {results.parent.name}", "",
            "По каждому делу: загадка, ключ организаторов, ответ решателя и вердикт судьи. "
