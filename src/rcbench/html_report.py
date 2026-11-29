@@ -321,9 +321,15 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "
 const pct = v => v == null ? "—" : Math.round(v * 100) + "%";
 const armColor = a => `var(--arm-${a}, var(--ink-2))`;
 
+// The choice is remembered per browser, and a page opened from disk may share its storage with other
+// copies of the report. A run this browser has not seen yet starts selected, and an empty choice
+// falls back to all runs, so a new report never opens blank.
 let saved = null;
-try { saved = JSON.parse(localStorage.getItem("rcbench-runs") || "null"); } catch (e) {}
-const selected = new Set(saved ? D.runs.map(r => r.id).filter(id => saved.includes(id)) : D.runs.map(r => r.id));
+try { saved = JSON.parse(localStorage.getItem("rcbench-runs-v2") || "null"); } catch (e) {}
+const ids = D.runs.map(r => r.id);
+const selected = new Set(saved && Array.isArray(saved.selected) && Array.isArray(saved.known)
+  ? ids.filter(id => saved.selected.includes(id) || !saved.known.includes(id)) : ids);
+if (!selected.size) ids.forEach(id => selected.add(id));
 const nonLive = () => D.arms.filter(a => a !== "live");
 let scatterArm = nonLive().includes("dated") ? "dated" : nonLive()[0];
 let sortBy = "id";
@@ -528,7 +534,7 @@ function openCard(r) {
 }
 
 function refresh() {
-  try { localStorage.setItem("rcbench-runs", JSON.stringify([...selected])); } catch (e) {}
+  try { localStorage.setItem("rcbench-runs-v2", JSON.stringify({known: ids, selected: [...selected]})); } catch (e) {}
   const R = rows();
   document.getElementById("summary").textContent =
     `Прогонов выбрано: ${selected.size} из ${D.runs.length} · загадок: ${new Set(R.map(r => r.task)).size} · решений: ${R.length}`;
