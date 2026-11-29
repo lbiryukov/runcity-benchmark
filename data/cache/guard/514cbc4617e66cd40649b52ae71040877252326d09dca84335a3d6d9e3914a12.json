@@ -1,0 +1,1 @@
+{"leak": true, "reason": "Текст построен как прохождение маршрута по разделам «Первый чекпоинт» и т. п., то есть разбирает КП игры и описывает места маршрута.", "url": "https://www.evening-kazan.ru/obshhestvo/articles/strit-art-zastavlyaet-smotret-na-kazan-pod-drugim-uglom", "task": "kazan2026/cp307", "model": "haiku", "version": 1, "at": "2026-11-29T07:45:25+00:00"}
