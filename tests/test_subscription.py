@@ -682,3 +682,54 @@ def test_call_log_survives_unicode_line_separators(tmp_path):
     calls = s.calls(run, sid)
     assert [c["tool"] for c in calls] == ["read_pages", "web_search"]
     assert calls[0]["output"].endswith("конец")
+
+
+def test_a_fault_of_the_harness_interrupts_the_task_instead_of_blaming_the_solver(home, monkeypatch):
+    """Tbilisi 2026: a call log the server could not read failed every later web call of that solver as if the
+    solver had asked wrongly; it answered without the web and the answer stood. Such an id is run again."""
+    monkeypatch.setattr(M, "notify", lambda url, text: None)
+    run = open_run(home, arms=("snapshot",))
+    _, S = ids(run)
+    s = Session(home, client=FakePerplexity())
+    s.call("web_search", S, queries=["q"])
+    from rcbench.subscription import local_name
+    log = home / run["run_dir"] / "calls" / f"{local_name(S)}.jsonl"
+    log.write_text(log.read_text(encoding="utf-8") + '{"broken\n', encoding="utf-8")
+    with pytest.raises(ToolError, match="не сдавай ответ"):
+        s.call("web_search", S, queries=["q2"])
+    with pytest.raises(ToolError, match="прервана"):
+        answer(s, S)
+    assert status(home)["to_retry"] == [S] and status(home)["to_judge"] == []
+    resume_run(home)                                                        # the broken log is set aside with the attempt
+    assert s.call("web_search", S, queries=["q2"])
+    with pytest.raises(ToolError, match="хотя бы один запрос"):           # an empty search is still the solver's to fix
+        s.call("web_search", S, queries=[" "])
+    assert status(home)["to_retry"] == []
+
+
+def test_solvers_do_not_wait_for_each_other_but_one_solver_takes_turns(monkeypatch):
+    """Tbilisi 2026: one lock for the whole server put every solver of three runs in one queue, and get_task of a
+    solver with no web waited behind the others' searches until it timed out."""
+    import threading
+    from rcbench import mcp_server
+    inside, most, both = [], [], threading.Barrier(2, timeout=10)
+
+    class Slow:
+        def call(self, tool, task_id, **args):
+            inside.append(task_id)
+            most.append(inside.count(task_id))
+            if tool == "web_search":
+                both.wait()                      # passes only when two different ids are in here at once
+            inside.remove(task_id)
+            return task_id
+
+    monkeypatch.setattr(mcp_server, "session", Slow())
+    done = []
+    threads = [threading.Thread(target=lambda i=i: done.append(mcp_server.call("web_search", i, queries=["q"])))
+               for i in ("r/dated/x/cp1", "r/dated/x/cp2")]
+    threads += [threading.Thread(target=lambda: done.append(mcp_server.call("get_task", "r/dated/x/cp1"))) for _ in range(5)]
+    for th in threads:
+        th.start()
+    for th in threads:
+        th.join(15)
+    assert len(done) == 7 and max(most) == 1    # all finished, and no id was ever inside twice at once

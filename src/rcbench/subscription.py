@@ -41,6 +41,7 @@ import inspect
 import json
 import os
 import re
+import threading
 import time
 from datetime import date, datetime, timezone
 from pathlib import Path
@@ -184,6 +185,9 @@ class Session:
 
     def __init__(self, home: Path, client=None, checker=None):
         self.home, self._client, self._checker = home, client, checker
+        # The tool server calls in from several threads at once, one per solver id at most.
+        self._local = threading.local()        # what the call in progress adds to its log record
+        self._pausing = threading.Lock()
 
     # --- run state -------------------------------------------------------------------------
 
@@ -225,6 +229,10 @@ class Session:
         # split on "\n" only: str.splitlines() also breaks on U+2028 and the like, which pages carry and json.dumps keeps raw
         return [json.loads(line) for line in path.read_text(encoding="utf-8").split("\n") if line] if path.exists() else []
 
+    def started(self, run: dict, solver_id: str) -> bool:
+        path = self._path(run, "calls", solver_id)
+        return path.exists() and path.stat().st_size > 0
+
     def stored(self, run: dict, kind: str, solver_id: str) -> dict | None:
         path = self._path(run, kind, solver_id)
         return json.loads(path.read_text(encoding="utf-8")) if path.exists() else None
@@ -232,7 +240,7 @@ class Session:
     def _store(self, run: dict, kind: str, solver_id: str, value: dict) -> None:
         path = self._path(run, kind, solver_id)
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(value, ensure_ascii=False), encoding="utf-8")
+        M.write_whole(path, json.dumps(value, ensure_ascii=False))   # other ids' calls read these files meanwhile
 
     def _log(self, run: dict, solver_id: str, tool: str, args: dict, output, error: bool, **more) -> None:
         path = self._path(run, "calls", solver_id)
@@ -247,10 +255,13 @@ class Session:
 
     def pause(self, run: dict, reason: str) -> None:
         """Stop handing out web access until a person has dealt with the cause, and tell them."""
-        if run.get("pause"):
-            return
-        run.update(status="paused", pause={"reason": reason, "at": M.now()})
-        M.write(self.home / run["run_dir"], run)
+        with self._pausing:                       # two solvers can hit the same wall at the same moment
+            run_dir = self.home / run["run_dir"]
+            now = json.loads((run_dir / "run.json").read_text(encoding="utf-8")) if (run_dir / "run.json").exists() else run
+            if now.get("pause"):
+                return
+            now.update(status="paused", pause={"reason": reason, "at": M.now()})
+            M.write(run_dir, now)
         M.notify(os.environ.get("RCBENCH_NOTIFY_URL"),
                  f"rcbench run {run.get('run_id', run['run_dir'])} is paused: {reason}. "
                  f"Continue with: rcbench sub-resume {run['run_dir']}")
@@ -265,23 +276,32 @@ class Session:
             if self.calls(run, solver_id) and not self.stored(run, "answers", solver_id):
                 self.interrupt(run, solver_id, f"the run was paused: {run['pause']['reason']}")
             raise ToolError(STOP)
-        self._more: dict = {}
+        self._local.more = {}
+        handler = getattr(self, f"_{tool}")
+        inspect.signature(handler).bind(run, solver_id, arm, task, **args)   # a call with the wrong arguments is the caller's fault
         try:
-            output = getattr(self, f"_{tool}")(run, solver_id, arm, task, **args)
-        except (ToolError, RequestRejected, ValueError) as e:   # the solver's own doing; it may try again
+            output = handler(run, solver_id, arm, task, **args)
+        except (ToolError, RequestRejected) as e:   # the solver's own doing; it may try again
             self._log(run, solver_id, tool, args, str(e), True)
             raise ToolError(str(e)) from e
-        except (PauseRun, InfraError) as e:
-            self.interrupt(run, solver_id, str(e))
-            self._log(run, solver_id, tool, args, str(e), True)
-            waiting = sum(1 for i in run["solver_ids"] if self.stored(run, "interrupted", i))
+        except Exception as e:
+            # Anything else is not the solver's doing: the web or a budget (InfraError, PauseRun), or a fault of
+            # the harness itself, such as a log or cache file it cannot read. A solver left to go on would answer
+            # without the tools it was promised, so the id is interrupted and run again.
+            reason = str(e) if isinstance(e, (PauseRun, InfraError)) else f"harness fault in {tool}: {type(e).__name__}: {e}"
+            self.interrupt(run, solver_id, reason)
+            self._log(run, solver_id, tool, args, reason, True)
+            waiting = sum(1 for i in run["solver_ids"] if self._marked(run, i))
             if isinstance(e, PauseRun):
-                self.pause(run, str(e))
+                self.pause(run, reason)
             elif waiting >= INTERRUPTED_BEFORE_PAUSE:
-                self.pause(run, f"{waiting} tasks were interrupted by infrastructure failures, last: {e}")
+                self.pause(run, f"{waiting} tasks were interrupted by infrastructure failures, last: {reason}")
             raise ToolError(STOP) from e
-        self._log(run, solver_id, tool, args, output, False, **self._more)
+        self._log(run, solver_id, tool, args, output, False, **self._local.more)
         return output
+
+    def _marked(self, run: dict, solver_id: str) -> bool:
+        return self._path(run, "interrupted", solver_id).exists()
 
     def _cutoff(self, run: dict, task: Task) -> datetime:
         """The instant this run's web ends for this task. A run whose margin is below a day stops here."""
@@ -335,7 +355,7 @@ class Session:
         if mode != "off":
             output, report = guard.screen(task, tool, output, mode, self.home / "data" / "cache", self._check_with(run))
             more["guard"] = report
-        self._more = more
+        self._local.more = more
         return output
 
     def _check_with(self, run: dict):
@@ -347,6 +367,8 @@ class Session:
         return self._checker
 
     def _web_search(self, run: dict, solver_id: str, arm: str, task: Task, queries: list[str]) -> list[dict]:
+        if arm != "closed" and not any(q.strip() for q in queries):
+            raise ToolError("поиску нужен хотя бы один запрос")
         return self._web(run, solver_id, arm, task, "web_search", queries=queries)
 
     def _read_pages(self, run: dict, solver_id: str, arm: str, task: Task, urls: list[str]) -> list[dict]:
@@ -413,7 +435,9 @@ def status(home: Path, run_dir: Path | None = None) -> dict:
     interrupted = [i for i in run["solver_ids"] if session.stored(run, "interrupted", i)]
     answered = [i for i in run["solver_ids"] if session.stored(run, "answers", i)]
     return {"paused": (run.get("pause") or {}).get("reason"),
-            "to_solve": [i for i in run["solver_ids"] if not session.calls(run, i) and i not in interrupted],
+            # whether an id was started is asked of the file, not of its records: a log that cannot be read
+            # must not take the status of the whole run down with it
+            "to_solve": [i for i in run["solver_ids"] if not session.started(run, i) and i not in interrupted],
             "to_retry": interrupted,
             "to_judge": [i for i in answered if not session.stored(run, "verdicts", i)]}
 

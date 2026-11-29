@@ -71,6 +71,14 @@ in whole percent: anything else the account does meanwhile counts too, and a win
 between two snapshots makes the 5-hour figure a lower bound (shown as `≥`), so snapshot often. If
 the tools are missing (a local session), say so in the report instead of guessing.
 
+Before opening a run, read the current figures once (steps 1 and 2 above). If the 5-hour window is
+above 80% used, tell the user when it resets and open the run after that, unless they say to start
+now: a run that begins in a nearly spent window stops within minutes and waits anyway.
+
+Runs worked on at the same time draw on the same windows, so each run's figure includes the
+others' spend. Report the spend of such a group once, from the first `start` snapshot to the last
+`end` snapshot, and say that the per-run figures overlap; do not add them up.
+
 ## Steps
 
 1. **Check the setup once per session.** Confirm the `mcp__rcbench__*` and `mcp__rcjudge__*` tools
@@ -250,8 +258,12 @@ comparable with the finished ones. A run started before ids carried their run ke
   committed to. An answer that gives the riddle back is `wrong`: a description of what the place
   should be like, or the riddle's words rearranged or rephrased into a name with no real spot
   behind it. `place_partial` is the share of real places that came close: the right
-  neighbourhood, the right place among several candidates, the right place called a guess by the
-  solver itself. A riddle with no answer is graded as a failure. No coordinates take part:
+  neighbourhood, the right place among several candidates, or the right line of solving that
+  stopped short of one place. What the solver says of its own confidence does not count: the
+  right place with the right reasoning is `correct` even when the solver calls it a guess (the
+  Tbilisi 2026 runs of 29.11.2026 and all earlier runs were judged by the earlier rule, which
+  gave such an answer `partial`; do not compare their `place_correct` with later runs without
+  judging them again). A riddle with no answer is graded as a failure. No coordinates take part:
   solvers are not asked for them and no distance is measured.
 - `reasoning_matches` is the share where the solver found the idea the riddle is built on. A
   correct place with different reasoning is a lucky or alternative solve; look at the judge's comment.
