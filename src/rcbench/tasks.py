@@ -51,9 +51,15 @@ class Task:
 
     @property
     def city(self) -> str:
-        """The city the game was played in, from the game's title: "Бегущий Город Казань 2026" -> "Казань"."""
+        """The city the game was played in, from the game's title: "Бегущий Город Казань 2026" -> "Казань".
+
+        The main game in St Petersburg, where Running City began, names no city: its title is
+        "Бегущий Город 2026" and its slug is the bare year ("2026").
+        """
         name = re.sub(r"(?i)^\s*(?:бегущий\s+город|running\s+city)[\s.:—–-]*", "", self.event_title)
         name = re.sub(r"[\s.,:—–-]*\b(?:19|20)\d{2}\b.*$", "", name).strip(" .,:—–-")
+        if not name and re.fullmatch(r"(?:19|20)\d{2}", self.event):
+            return "Санкт-Петербург"
         return name or self.event
 
     @property
