@@ -107,3 +107,18 @@ def test_the_two_solver_agents_differ_only_in_their_tools():
         assert "effort: xhigh\n" in head and "mcp__rcjudge__*" in head
     assert "координат" not in web[1] and "оценивается как нерешённая загадка" in web[1]
     assert "поле `city`" in web[1]                                 # the solver is pointed at the city of the game
+
+
+def test_a_long_web_trail_fits_a_tool_result():
+    from rcbench.judge import TRAIL_BUDGET, compact_trail
+    trail = [{"tool": "web_search", "input": {"queries": [f"запрос {i}"]},
+              "results": [{"title": "очень длинный заголовок " * 20, "url": f"https://example.org/{i}/{j}"}
+                          for j in range(30)] + [{"title": "t", "url": "https://example.org/0/0"}]}
+             for i in range(100)]
+    short = compact_trail(trail)
+    assert [c["input"] for c in short] == [c["input"] for c in trail]          # every call is kept
+    assert len(json.dumps(short, ensure_ascii=False)) < TRAIL_BUDGET + 20_000
+    assert short[0]["results"][0]["url"] == "https://example.org/0/0" and len(short[0]["results"][0]["title"]) <= 100
+    assert short[1]["уже_были_выше"] == 1 and short[-1]["не_показано_ради_размера"] == 30
+    small = [{"tool": "web_search", "input": {"queries": ["мост"]}, "results": [{"title": "t", "url": "u"}]}]
+    assert compact_trail(small) == small                                       # a short trail is unchanged

@@ -1,0 +1,1 @@
+{"leak": false, "reason": "Новостная статья о муралах Казани; упоминает фестиваль, но не относится к игре и не разбирает задание.", "url": "https://www.ural.tatar/novosti/kultura/10627-strit-art-razmerom-s-dom-kak-muraly-menyayut-zhizn-spalnykh-rajonov-kazani", "task": "kazan2026/cp304", "model": "haiku", "version": 1, "at": "2026-11-29T07:28:06+00:00"}

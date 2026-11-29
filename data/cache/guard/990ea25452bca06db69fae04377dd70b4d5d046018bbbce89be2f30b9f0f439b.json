@@ -1,0 +1,1 @@
+{"leak": false, "reason": "Каталог парков с адресом и названием, не упоминает игру и не разбирает задание.", "url": "https://kazan.ros-spravka.ru/catalog/recreation_parks_and_gardens/_r_le_amusement_park/", "task": "kazan2026/cp308", "model": "haiku", "version": 1, "at": "2026-11-29T07:44:15+00:00"}
