@@ -208,13 +208,24 @@
     "duplicate of an earlier task": 1
   },
   "notes": [],
-  "updated_at": "2026-11-29T09:07:25+00:00",
+  "updated_at": "2026-11-29T09:28:31+00:00",
   "resumes": [
     {
       "at": "2026-11-29T07:24:20+00:00",
       "code": {
         "git_commit": "450a5d6d94324c912d2ba3f1405b84fc8c81d613",
         "git_branch": "claude/eloquent-hamilton-jfn6z6",
+        "git_dirty": true
+      },
+      "retried": [],
+      "code_changed": true,
+      "tasks_changed": []
+    },
+    {
+      "at": "2026-11-29T09:27:26+00:00",
+      "code": {
+        "git_commit": "beb1f399359f1e5420e513c58b3ca39e4218c3d3",
+        "git_branch": "claude/kazan-run-finalization-aj57r3",
         "git_dirty": true
       },
       "retried": [],
@@ -233,8 +244,8 @@
       "resets": 0,
       "lower_bound": false
     },
-    "snapshots": 8,
-    "segments": 2,
+    "snapshots": 9,
+    "segments": 3,
     "now": {
       "five_hour": 78.0,
       "seven_day": 45.0

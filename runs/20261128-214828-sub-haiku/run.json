@@ -208,7 +208,7 @@
     "duplicate of an earlier task": 1
   },
   "notes": [],
-  "updated_at": "2026-11-29T09:07:21+00:00",
+  "updated_at": "2026-11-29T09:28:29+00:00",
   "usage": {
     "five_hour": {
       "spent_pct": 101.0,
@@ -220,8 +220,8 @@
       "resets": 0,
       "lower_bound": false
     },
-    "snapshots": 14,
-    "segments": 2,
+    "snapshots": 15,
+    "segments": 3,
     "now": {
       "five_hour": 78.0,
       "seven_day": 45.0
@@ -238,6 +238,17 @@
       "retried": [
         "20261128-214828-sub-haiku/dated/kazan2026/cp304"
       ],
+      "code_changed": true,
+      "tasks_changed": []
+    },
+    {
+      "at": "2026-11-29T09:27:23+00:00",
+      "code": {
+        "git_commit": "beb1f399359f1e5420e513c58b3ca39e4218c3d3",
+        "git_branch": "claude/kazan-run-finalization-aj57r3",
+        "git_dirty": false
+      },
+      "retried": [],
       "code_changed": true,
       "tasks_changed": []
     }
