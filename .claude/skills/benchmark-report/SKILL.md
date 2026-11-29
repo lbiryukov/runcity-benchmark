@@ -21,9 +21,12 @@ searches and pages read, and the judge's verdict.
   committed because the repository is private, like `data/tasks/`; it must never be published
   outside it (no Artifact, Drive, mail or gist). Do not read `report.html` into your context: it
   is built from data, and checking it needs the counts the command prints and a render, not its text.
-  Do not run this skill from a session orchestrating a benchmark run.
+  Do not run this skill while a benchmark run is in progress in the session; the orchestrating session
+  runs it once its runs are finished (`sub-finish` done, no solver or judge still working), as the
+  `run-benchmark` skill requires after every run.
 - **Only finished runs go in**: `status` `completed` in `run.json`, and judged. A run still in progress
-  belongs in the report only when the user asks for it, and then say so.
+  belongs in the report only when the user asks for it, and then say so. A run that `sub-finish`
+  closed with a few ids left unjudged goes in after its run; note the open ids in `runs.txt`.
 - **One run per model and game by default.** The charts add up every selected run of a model, so two
   runs of the same model on the same riddles double its weight. When a newer run replaces an older
   one (new rubric, new arms, other effort), replace its line instead of adding one; keep the older

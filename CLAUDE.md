@@ -5,6 +5,8 @@ published answers. `README.md` has the design; `src/rcbench/` the code; tests ru
 
 - To run the benchmark on the Claude subscription, use the `run-benchmark` skill. It has rules
   about what the orchestrating session may read; follow them from the first step.
+- After every run, update the HTML report (`benchmark-report` skill) with the finished runs and commit
+  it together with the run.
 - This repository is private and must stay so while it holds `data/tasks/` (Runcity's riddles with
   the published answers), `data/cache/` (copies of pages the solvers were shown) and `runs/` (results
   and transcripts). These are committed: they are the benchmark's database. `data/quota.json` counts
