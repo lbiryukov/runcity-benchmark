@@ -2,3 +2,4 @@
 {"at": "2026-11-29T10:12:01+00:00", "observed_at": "2026-11-29T10:10:52.371808Z", "label": "batch", "five_hour": {"utilization": 0.92, "resets_at": 1795950000}, "seven_day": {"utilization": 0.47, "resets_at": 1796464800}}
 {"at": "2026-11-29T10:43:50+00:00", "observed_at": "2026-11-29T10:42:39.886523Z", "label": "batch", "five_hour": {"utilization": 0.95, "resets_at": 1795950000}, "seven_day": {"utilization": 0.47, "resets_at": 1796464800}}
 {"at": "2026-11-29T11:09:53+00:00", "observed_at": "2026-11-29T11:09:43.220613Z", "label": "batch", "five_hour": {"utilization": 0.04, "resets_at": 1795968000}, "seven_day": {"utilization": 0.47, "resets_at": 1796464800}}
+{"at": "2026-11-29T11:26:07+00:00", "observed_at": "2026-11-29T11:25:35.124568Z", "label": "batch", "five_hour": {"utilization": 0.17, "resets_at": 1795968000}, "seven_day": {"utilization": 0.49, "resets_at": 1796464800}}
