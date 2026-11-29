@@ -4,7 +4,7 @@
   "run_dir": "runs/20261128-214828-sub-haiku",
   "created_at": "2026-11-28T21:48:29+00:00",
   "started_at": 1795902509.298534,
-  "status": "incomplete",
+  "status": "completed",
   "model": "haiku",
   "effort": "xhigh",
   "arms": [
@@ -208,10 +208,10 @@
     "duplicate of an earlier task": 1
   },
   "notes": [],
-  "updated_at": "2026-11-29T09:28:29+00:00",
+  "updated_at": "2026-11-29T09:34:28+00:00",
   "usage": {
     "five_hour": {
-      "spent_pct": 101.0,
+      "spent_pct": 104.0,
       "resets": 0,
       "lower_bound": false
     },
@@ -220,10 +220,10 @@
       "resets": 0,
       "lower_bound": false
     },
-    "snapshots": 15,
+    "snapshots": 16,
     "segments": 3,
     "now": {
-      "five_hour": 78.0,
+      "five_hour": 81.0,
       "seven_day": 45.0
     }
   },
