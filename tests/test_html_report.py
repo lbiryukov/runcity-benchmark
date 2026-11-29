@@ -36,6 +36,7 @@ def test_collect_and_render(tmp_path):
     build([a, b], out)
     html = out.read_text(encoding="utf-8")
     assert "Загадка <\\/script>" in html and "/*DATA*/" not in html
+    assert 'id="heat"' in html and 'id="pop"' in html
 
 
 def test_model_key():
