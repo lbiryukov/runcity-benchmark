@@ -1,0 +1,1 @@
+{"leak": false, "reason": "Список остановок маршрутки 550, транспортные данные без какой-либо связи с игрой.", "url": "https://wikiroutes.info/en/tbilisi?routes=80323", "task": "tbilisi2026/cp310", "model": "haiku", "version": 1, "at": "2026-11-29T11:42:09+00:00"}
