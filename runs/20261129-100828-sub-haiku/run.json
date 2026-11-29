@@ -215,10 +215,10 @@
     "needs a picture": 11
   },
   "notes": [],
-  "updated_at": "2026-11-29T10:43:42+00:00",
+  "updated_at": "2026-11-29T11:08:16+00:00",
   "usage": {
     "five_hour": {
-      "spent_pct": 1.0,
+      "spent_pct": 4.0,
       "resets": 0,
       "lower_bound": false
     },
@@ -227,10 +227,10 @@
       "resets": 0,
       "lower_bound": false
     },
-    "snapshots": 2,
+    "snapshots": 3,
     "segments": 1,
     "now": {
-      "five_hour": 92.0,
+      "five_hour": 95.0,
       "seven_day": 47.0
     }
   }

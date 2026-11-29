@@ -4,7 +4,7 @@
   "run_dir": "runs/20261129-100837-sub-sonnet",
   "created_at": "2026-11-29T10:08:37+00:00",
   "started_at": 1795946917.7189555,
-  "status": "running",
+  "status": "incomplete",
   "model": "sonnet",
   "effort": "xhigh",
   "arms": [
@@ -192,5 +192,23 @@
     "needs a picture": 11
   },
   "notes": [],
-  "updated_at": "2026-11-29T10:08:37+00:00"
+  "updated_at": "2026-11-29T11:08:18+00:00",
+  "usage": {
+    "five_hour": {
+      "spent_pct": 0.0,
+      "resets": 0,
+      "lower_bound": false
+    },
+    "seven_day": {
+      "spent_pct": 0.0,
+      "resets": 0,
+      "lower_bound": false
+    },
+    "snapshots": 1,
+    "segments": 1,
+    "now": {
+      "five_hour": 91.0,
+      "seven_day": 46.0
+    }
+  }
 }
