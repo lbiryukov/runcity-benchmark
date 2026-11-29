@@ -33,3 +33,4 @@
 {"at": "2026-11-29T11:26:50+00:00", "tool": "web_search", "input": {"queries": ["madloba Stanislavsky 1 Tbilisi address", "Konstantin Stanislavsky 1 Tbilisi car dealer classic vintage oldtimer"]}, "output": "Unterminated string starting at: line 1 column 6577 (char 6576)", "error": true}
 {"at": "2026-11-29T11:27:04+00:00", "tool": "web_search", "input": {"queries": ["Stanislavsky 1 Tbilisi classic car dealer"]}, "output": "Unterminated string starting at: line 1 column 6577 (char 6576)", "error": true}
 {"at": "2026-11-29T11:27:20+00:00", "tool": "web_search", "input": {"queries": ["Buick Super Tbilisi"]}, "output": "Unterminated string starting at: line 1 column 6577 (char 6576)", "error": true}
+{"at": "2026-11-29T11:27:45+00:00", "tool": "read_pages", "input": {"urls": ["https://ka.wikipedia.org/wiki/%E1%83%93%E1%83%98%E1%83%93%E1%83%A3%E1%83%91%E1%83%94"]}, "output": "Unterminated string starting at: line 1 column 6577 (char 6576)", "error": true}
