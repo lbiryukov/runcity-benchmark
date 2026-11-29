@@ -10,8 +10,9 @@ directory per line (`#` starts a comment). The page is built by `rcbench html-re
 runs' `run.json`, `results.jsonl` and transcripts; nothing in it is edited by hand.
 
 What the page shows: a run filter (multiple choice), the share of riddles whose place the judge ruled
-`correct` by model and arm, the weakest model that solved each riddle (1 Haiku … 4 Fable, 0 nobody)
-against the share of teams credited with it, with an arm switch (no `live`), and a table of riddles
+`correct` by model and arm, a heatmap of how many riddles fall where: the weakest model that solved a
+riddle (a row per model run, then «никто») against the share of teams credited with it (tenths), with an arm switch
+(no `live`); a cell opens the list of its riddles, and a riddle there leads to its row of the table; and a table of riddles
 with one mark per model, arm and run; a mark opens the card with the answer, the reasoning, the
 searches and pages read, and the judge's verdict. A dot on a mark is a canary signal (the solver's
 text holds the on-site answer), and the last block of the page counts the signals in the selected

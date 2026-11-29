@@ -1,5 +1,5 @@
-"""One self-contained HTML page over one or more runs: a run filter, solved share by model and arm, the hardest
-model a riddle needed against the teams' success, and every riddle with each model's verdicts and their cards.
+"""One self-contained HTML page over one or more runs: a run filter, solved share by model and arm, a heatmap of
+the weakest model a riddle needed against the teams' success, and every riddle with each model's verdicts and their cards.
 
 The page holds what the judge saw, the organisers' key included, so it is as private as `runs/` itself.
 """
@@ -11,7 +11,7 @@ from pathlib import Path
 
 from .grade import NOT_SCORED, latest
 
-# Rank of a model in the "weakest model that solved it" chart; unknown models come after these.
+# Order of the models, weakest first (the rows of the "weakest model that solved it" chart); unknown models come after.
 MODEL_RANK = {"haiku": 1, "sonnet": 2, "opus": 3, "fable": 4}
 ARM_ORDER = ["closed", "snapshot", "dated", "live"]
 
@@ -166,6 +166,7 @@ TEMPLATE = r"""<!doctype html>
   --ring: rgba(11,11,11,0.10); --wash: rgba(11,11,11,0.04); --accent: #257de0;
   --arm-closed: #257de0; --arm-snapshot: #f47230; --arm-dated: #00b894; --arm-live: #f2a600;
   --good: #0aac23; --warn: #fbb315; --bad: #dc3c3d; --none: #c2c2c2; --good-ink: #006c10; --canary: #7c4ddb;
+  --seq-lo: #cce3fd; --seq-hi: #1757ac; --on-lo: #191919; --on-hi: #ffffff;
 }
 @media (prefers-color-scheme: dark) {
   :root:where(:not([data-theme="light"])) {
@@ -174,6 +175,7 @@ TEMPLATE = r"""<!doctype html>
     --ring: rgba(255,255,255,0.10); --wash: rgba(255,255,255,0.05); --accent: #338ced;
     --arm-closed: #338ced; --arm-snapshot: #e76624; --arm-dated: #00a888; --arm-live: #d28e05;
     --none: #474747; --good-ink: #53c556; --canary: #a98bf5;
+    --seq-lo: #0f4a96; --seq-hi: #9dc8f7; --on-lo: #efefef; --on-hi: #0b0b0b;
   }
 }
 :root[data-theme="dark"] {
@@ -182,6 +184,7 @@ TEMPLATE = r"""<!doctype html>
   --ring: rgba(255,255,255,0.10); --wash: rgba(255,255,255,0.05); --accent: #338ced;
   --arm-closed: #338ced; --arm-snapshot: #e76624; --arm-dated: #00a888; --arm-live: #d28e05;
   --none: #474747; --good-ink: #53c556; --canary: #a98bf5;
+  --seq-lo: #0f4a96; --seq-hi: #9dc8f7; --on-lo: #efefef; --on-hi: #0b0b0b;
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--page); color: var(--ink);
@@ -213,6 +216,23 @@ svg .val { fill: var(--ink); font-size: 12px; }
        box-shadow: 0 4px 16px rgba(0,0,0,.15); display: none; }
 .tip b { font-weight: 600; }
 .empty { color: var(--ink-2); padding: 24px 0; text-align: center; }
+.cell { cursor: pointer; outline: none; }
+.cell text { font-weight: 600; pointer-events: none; }
+.cell:hover rect, .cell:focus-visible rect, .cell[aria-expanded="true"] rect { stroke: var(--ink); stroke-width: 2; }
+.pop { position: absolute; z-index: 15; display: none; flex-direction: column; width: min(420px, calc(100vw - 16px));
+       max-height: 380px; background: var(--surface); color: var(--ink); border: 1px solid var(--ring);
+       border-radius: 12px; box-shadow: 0 8px 28px rgba(0,0,0,.18); }
+.pop.open { display: flex; }
+.pop-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 10px 12px 8px;
+            border-bottom: 1px solid var(--grid); font-size: 13px; }
+.pop-list { overflow-y: auto; padding: 4px; }
+.pop-item { display: block; width: 100%; text-align: left; border: 0; background: transparent; color: inherit;
+            font: inherit; font-size: 13px; padding: 8px; border-radius: 8px; cursor: pointer; }
+.pop-item:hover, .pop-item:focus-visible { background: var(--wash); outline: none; }
+.pop-item .line { display: flex; justify-content: space-between; gap: 12px; }
+.pop-item .go { color: var(--accent); white-space: nowrap; }
+.pop-item .txt { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin: 2px 0; }
+.pop-item .muted { font-size: 12px; }
 .tablewrap { overflow-x: auto; }
 table { border-collapse: collapse; width: 100%; font-size: 13px; }
 th, td { border-bottom: 1px solid var(--grid); padding: 6px 8px; vertical-align: top; text-align: left; }
@@ -291,11 +311,11 @@ details summary { cursor: pointer; color: var(--accent); }
   <section class="card">
     <div class="row">
       <div><h2>Какая модель понадобилась</h2>
-        <p class="sub">Каждая точка — загадка. По горизонтали — доля команд, взявших КП на игре; по вертикали — самая
-          слабая модель, решившая её в выбранном режиме.</p></div>
-      <div class="seg" id="scatter-arm" role="group" aria-label="Режим"></div>
+        <p class="sub">В клетке — число загадок. По горизонтали — доля команд, взявших КП на игре; по вертикали — самая
+          слабая модель, решившая загадку в выбранном режиме. Нажмите на клетку, чтобы увидеть её загадки.</p></div>
+      <div class="seg" id="heat-arm" role="group" aria-label="Режим"></div>
     </div>
-    <div class="tablewrap" id="scatter"></div>
+    <div class="tablewrap" id="heat"></div>
   </section>
 
   <section class="card">
@@ -316,6 +336,7 @@ details summary { cursor: pointer; color: var(--accent); }
 </main>
 
 <div class="tip" id="tip"></div>
+<div class="pop" id="pop" role="dialog" aria-label="Загадки в клетке"></div>
 <dialog id="dlg"><div class="dlg-head"><div id="dlg-title"></div><button class="btn" id="dlg-close">Закрыть</button></div>
   <div class="dlg-body" id="dlg-body"></div></dialog>
 
@@ -326,7 +347,6 @@ const D = JSON.parse(document.getElementById("data").textContent);
 const TASKS = Object.fromEntries(D.tasks.map(t => [t.id, t]));
 const LABEL = {haiku: "Haiku", sonnet: "Sonnet", opus: "Opus", fable: "Fable"};
 const mlabel = m => LABEL[m] || m;
-const RANKED = Object.entries(D.model_rank).sort((a, b) => a[1] - b[1]);
 const SYMBOL = {correct: "✓", partial: "≈", wrong: "✗", infra: "?", ungraded: "?"};
 const OUTCOME = {correct: "место верно", partial: "рядом", wrong: "неверно", infra: "сбой инфраструктуры",
                  ungraded: "нет вердикта"};
@@ -335,12 +355,14 @@ const REASONING = {matches: "ход решения совпал", partial: "хо
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
 const pct = v => v == null ? "—" : Math.round(v * 100) + "%";
 const armColor = a => `var(--arm-${a}, var(--ink-2))`;
+const riddles = n => { const a = n % 10, b = n % 100;
+  return n + " " + (a === 1 && b !== 11 ? "загадка" : a >= 2 && a <= 4 && (b < 12 || b > 14) ? "загадки" : "загадок"); };
 
 let saved = null;
 try { saved = JSON.parse(localStorage.getItem("rcbench-runs") || "null"); } catch (e) {}
 const selected = new Set(saved ? D.runs.map(r => r.id).filter(id => saved.includes(id)) : D.runs.map(r => r.id));
 const nonLive = () => D.arms.filter(a => a !== "live");
-let scatterArm = nonLive().includes("dated") ? "dated" : nonLive()[0];
+let heatArm = nonLive().includes("dated") ? "dated" : nonLive()[0];
 let sortBy = "id";
 
 const rows = () => D.results.filter(r => selected.has(r.run));
@@ -412,63 +434,100 @@ function drawBars() {
   el.innerHTML = s + "</svg>"; bindTips(el);
 }
 
-// ---------- chart 2: weakest model that solved a riddle ----------
+// ---------- chart 2: weakest model that solved a riddle, against the teams' share ----------
+const BINS = 10;                                        // tenths of the teams' share; 100% goes to the last one
+const binName = b => `${b * 100 / BINS}–${(b + 1) * 100 / BINS}%`;
+const needName = m => m == null ? "Никто не решил" : "Хватило " + mlabel(m);
+let heatCells = [];
 function weakest(taskId, arm, R) {
   const sub = R.filter(r => r.task === taskId && r.arm === arm);
   if (!sub.some(scored)) return null;
-  const solved = sub.filter(r => r.outcome === "correct").map(r => D.model_rank[r.model] || 99);
-  return {level: solved.length ? Math.min(...solved) : 0,
-          by: [...new Set(sub.filter(r => r.outcome === "correct").map(r => mlabel(r.model)))],
-          tried: [...new Set(sub.filter(scored).map(r => mlabel(r.model)))]};
+  const solved = D.models.filter(m => sub.some(r => r.model === m && r.outcome === "correct"));   // D.models: weakest first
+  return {model: solved.length ? solved[0] : null, by: solved.map(mlabel),
+          tried: D.models.filter(m => sub.some(r => r.model === m && scored(r))).map(mlabel)};
 }
-function drawScatterArms() {
-  const box = document.getElementById("scatter-arm"), arms = nonLive();
-  if (!arms.includes(scatterArm)) scatterArm = arms[0];
-  box.innerHTML = arms.map(a => `<button aria-pressed="${a === scatterArm}" data-arm="${esc(a)}">${esc(a)}</button>`).join("");
-  box.querySelectorAll("button").forEach(b => b.onclick = () => { scatterArm = b.dataset.arm; drawScatterArms(); drawScatter(); });
+function drawHeatArms() {
+  const box = document.getElementById("heat-arm"), arms = nonLive();
+  if (!arms.includes(heatArm)) heatArm = arms[0];
+  box.innerHTML = arms.map(a => `<button aria-pressed="${a === heatArm}" data-arm="${esc(a)}">${esc(a)}</button>`).join("");
+  box.querySelectorAll("button").forEach(b => b.onclick = () => { heatArm = b.dataset.arm; drawHeatArms(); drawHeat(); });
 }
-function drawScatter() {
-  const R = rows(), el = document.getElementById("scatter");
-  const pts = D.tasks.map(t => ({t, w: weakest(t.id, scatterArm, R)})).filter(p => p.w && p.t.human != null);
+function drawHeat() {
+  closePop();
+  const R = rows(), el = document.getElementById("heat");
+  const pts = D.tasks.map(t => ({t, w: weakest(t.id, heatArm, R)})).filter(p => p.w && p.t.human != null);
   if (!pts.length) { el.innerHTML = '<div class="empty">Нет загадок с вердиктом в этом режиме</div>'; return; }
-  const W = 760, H = 300, L = 92, B = 40, T = 14, R0 = 16, plotW = W - L - R0, plotH = H - B - T;
-  const levels = [0, ...RANKED.map(x => x[1])];
-  const x = v => L + plotW * v, y = lv => T + plotH * (1 - lv / (levels.length - 1));
-  let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Самая слабая решившая модель против доли команд">`;
-  levels.forEach(lv => {
-    const name = lv === 0 ? "никто" : `${lv} ${mlabel(RANKED[lv - 1][0])}`;
-    s += `<line x1="${L}" x2="${W - R0}" y1="${y(lv)}" y2="${y(lv)}" stroke="var(--grid)"/>`;
-    s += `<text x="${L - 10}" y="${y(lv) + 4}" text-anchor="end">${esc(name)}</text>`;
+  // rows from the easiest riddles to the hardest: the models that ran in this arm, weakest first, then "nobody"
+  const levels = [...D.models.filter(m => R.some(r => r.model === m && r.arm === heatArm && scored(r))), null];
+  const W = 760, L = 92, R0 = 84, T = 22, B = 40, rowH = 36, plotW = W - L - R0, cw = plotW / BINS;
+  const bottom = T + rowH * levels.length, H = bottom + B;
+  heatCells = [];
+  levels.forEach(m => { for (let b = 0; b < BINS; b++) heatCells.push({model: m, bin: b, list: []}); });
+  pts.forEach(p => heatCells[levels.indexOf(p.w.model) * BINS + Math.min(BINS - 1, Math.floor(p.t.human * BINS + 1e-9))].list.push(p));
+  const most = Math.max(...heatCells.map(c => c.list.length));
+  let s = `<svg viewBox="0 0 ${W} ${H}" role="group" aria-label="Число загадок по самой слабой решившей модели и доле команд">`;
+  s += `<text x="${L + plotW + 12}" y="${T - 8}">загадок</text>`;
+  levels.forEach((m, i) => {
+    const mid = T + i * rowH + rowH / 2, n = pts.filter(p => p.w.model === m).length;
+    s += `<text class="val" x="${L - 10}" y="${mid + 4}" text-anchor="end">${esc(m == null ? "никто" : mlabel(m))}</text>`;
+    s += `<text x="${L + plotW + 12}" y="${mid + 4}"><tspan class="val">${n}</tspan> · ${pct(n / pts.length)}</text>`;
   });
-  for (const g of [0, .25, .5, .75, 1]) {
-    s += `<line x1="${x(g)}" x2="${x(g)}" y1="${T}" y2="${T + plotH}" stroke="var(--grid)" stroke-dasharray="2 3"/>`;
-    s += `<text x="${x(g)}" y="${T + plotH + 18}" text-anchor="middle">${g * 100}%</text>`;
-  }
+  heatCells.forEach((c, i) => {
+    const x = L + c.bin * cw + 1, y = T + Math.floor(i / BINS) * rowH + 1, w = cw - 2, h = rowH - 2, n = c.list.length;
+    if (!n) { s += `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="4" fill="var(--wash)"/>`; return; }
+    c.list.sort((p, q) => p.t.human - q.t.human);
+    const k = most > 1 ? (n - 1) / (most - 1) : 1, name = `${needName(c.model)} · команд ${binName(c.bin)}`;
+    const tipHtml = `<b>${esc(name)}</b><br>${riddles(n)}<br><span class="muted">нажмите, чтобы открыть список</span>`;
+    s += `<g class="cell" role="button" tabindex="0" aria-expanded="false" aria-label="${esc(name)}: ${riddles(n)}" data-cell="${i}" data-tip="${esc(tipHtml)}">` +
+         `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="4" fill="color-mix(in oklab, var(--seq-hi) ${Math.round(k * 100)}%, var(--seq-lo))"/>` +
+         `<text x="${x + w / 2}" y="${y + h / 2 + 4}" text-anchor="middle" style="fill:var(${k > .5 ? "--on-hi" : "--on-lo"})">${n}</text></g>`;
+  });
+  for (let b = 0; b <= BINS; b++)
+    s += `<text x="${L + b * cw}" y="${bottom + 18}" text-anchor="middle">${b * 100 / BINS}%</text>`;
   s += `<text x="${L + plotW / 2}" y="${H - 4}" text-anchor="middle">доля команд, взявших КП</text>`;
-  // spread dots that would sit on top of each other
-  const placed = [];
-  pts.sort((a, b) => a.t.human - b.t.human).forEach(p => {
-    const cx = x(p.t.human), base = y(p.w.level);
-    let k = 0, cy = base;
-    while (placed.some(q => Math.abs(q.cx - cx) < 12 && Math.abs(q.cy - cy) < 12) && k < 8) {
-      k++; cy = base + (k % 2 ? -1 : 1) * Math.ceil(k / 2) * 9;
-    }
-    placed.push({cx, cy});
-    const t = p.t, text = (t.text || "").slice(0, 160);
-    const tipHtml = `<b>${esc(t.id)}</b> · команд ${pct(t.human)}${t.teams ? ` (${t.taken}/${t.teams})` : ""}<br>` +
-      `${esc(text)}${(t.text || "").length > 160 ? "…" : ""}<br><span class="muted">решили: ${esc(p.w.by.join(", ") || "никто")}` +
-      ` · пробовали: ${esc(p.w.tried.join(", "))}</span>`;
-    const fill = p.w.level === 0 ? "var(--surface)" : "var(--accent)";
-    s += `<g data-tip="${esc(tipHtml)}" data-task="${esc(t.id)}" style="cursor:pointer"><circle cx="${cx}" cy="${cy}" r="12" fill="transparent"/>` +
-         `<circle cx="${cx}" cy="${cy}" r="5.5" fill="${fill}" stroke="${p.w.level === 0 ? "var(--ink-2)" : "var(--surface)"}" stroke-width="2"/></g>`;
-  });
   el.innerHTML = s + "</svg>"; bindTips(el);
-  el.querySelectorAll("[data-task]").forEach(g => g.onclick = () => {
-    const tr = document.querySelector(`tr[data-task="${CSS.escape(g.dataset.task)}"]`);
-    if (!tr) return;
-    document.querySelectorAll("tr.hl").forEach(x => x.classList.remove("hl"));
-    tr.classList.add("hl"); tr.scrollIntoView({behavior: "smooth", block: "center"});
+  el.querySelectorAll(".cell").forEach(g => {
+    g.addEventListener("click", () => g === popCell ? closePop() : openPop(g));
+    g.addEventListener("keydown", ev => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); openPop(g); } });
   });
+}
+
+// ---------- the list a cell of the chart opens; a riddle in it leads to its row of the table ----------
+const pop = document.getElementById("pop");
+let popCell = null;
+function closePop(refocus) {
+  if (!popCell) return;
+  popCell.setAttribute("aria-expanded", "false");
+  if (refocus && popCell.isConnected) popCell.focus();
+  popCell = null; pop.classList.remove("open");
+}
+function openPop(g) {
+  closePop(); hideTip();
+  const c = heatCells[+g.dataset.cell];
+  pop.innerHTML = `<div class="pop-head"><div><b>${esc(needName(c.model))} · команд ${binName(c.bin)}</b>` +
+    `<div class="muted">${riddles(c.list.length)} · режим ${esc(heatArm)}. Нажмите на загадку, чтобы перейти к ней в таблице.</div></div>` +
+    `<button class="btn" id="pop-close" aria-label="Закрыть">✕</button></div><div class="pop-list">` +
+    c.list.map(({t, w}) => `<button class="pop-item" data-task="${esc(t.id)}"><span class="line"><span><b>${esc(t.id)}</b> · команд ${pct(t.human)}` +
+      `${t.teams ? ` (${t.taken}/${t.teams})` : ""}</span><span class="go">к таблице ↓</span></span>` +
+      `<span class="txt">${esc(t.text || "—")}</span>` +
+      `<span class="muted">решили: ${esc(w.by.join(", ") || "никто")} · пробовали: ${esc(w.tried.join(", "))}</span></button>`).join("") + "</div>";
+  popCell = g; g.setAttribute("aria-expanded", "true"); pop.classList.add("open");
+  const r = g.getBoundingClientRect(), w = pop.offsetWidth, h = pop.offsetHeight;
+  const below = r.bottom + 6 + h <= innerHeight - 8 || r.top - 6 - h < 8;       // above only when it fits there and not below
+  pop.style.left = scrollX + Math.max(8, Math.min(r.left + r.width / 2 - w / 2, document.documentElement.clientWidth - w - 8)) + "px";
+  pop.style.top = scrollY + (below ? r.bottom + 6 : r.top - 6 - h) + "px";
+  document.getElementById("pop-close").onclick = () => closePop(true);
+  pop.querySelectorAll(".pop-item").forEach(b => b.onclick = () => { closePop(); gotoTask(b.dataset.task); });
+  pop.querySelector(".pop-item").focus({preventScroll: true});
+}
+document.addEventListener("pointerdown", ev => { if (popCell && !pop.contains(ev.target) && !ev.target.closest(".cell")) closePop(); });
+document.addEventListener("keydown", ev => { if (ev.key === "Escape" && popCell) closePop(true); });
+addEventListener("resize", () => closePop());
+function gotoTask(id) {
+  const tr = document.querySelector(`tr[data-task="${CSS.escape(id)}"]`);
+  if (!tr) return;
+  document.querySelectorAll("tr.hl").forEach(x => x.classList.remove("hl"));
+  tr.classList.add("hl"); tr.scrollIntoView({behavior: "smooth", block: "center"});
 }
 
 // ---------- table ----------
@@ -557,7 +616,7 @@ function refresh() {
   const R = rows();
   document.getElementById("summary").textContent =
     `Прогонов выбрано: ${selected.size} из ${D.runs.length} · загадок: ${new Set(R.map(r => r.task)).size} · решений: ${R.length}`;
-  drawBars(); drawScatterArms(); drawScatter(); drawTable(); drawCanary();
+  drawBars(); drawHeatArms(); drawHeat(); drawTable(); drawCanary();
 }
 drawRuns(); refresh();
 })();
