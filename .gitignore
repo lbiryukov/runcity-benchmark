@@ -12,3 +12,6 @@ data/run.json
 data/cache-check/
 .env
 data/quota.json.lock
+
+# The HTML report holds the organisers keys; `rcbench html-report` rebuilds it.
+report.html

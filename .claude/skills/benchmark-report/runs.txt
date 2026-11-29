@@ -1,0 +1,4 @@
+# Прогоны в отчёте, по одному на строку. Пустые строки и строки с # пропускаются.
+# Казань 2026, финальный прогон (ветка claude/kazan-run-finalization-aj57r3): closed, dated, live, усилие xhigh
+runs/20261128-214828-sub-haiku
+runs/20261128-214830-sub-sonnet
