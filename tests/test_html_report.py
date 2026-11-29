@@ -39,5 +39,17 @@ def test_collect_and_render(tmp_path):
     assert 'id="heat"' in html and 'id="pop"' in html
 
 
+def test_canary_signals_are_counted_at_the_bottom_and_marked_in_the_table(tmp_path):
+    flagged = {**_row("haiku", "dated", "g/cp2", "correct"), "canary": "strong"}
+    a = _run(tmp_path, "r1", "haiku", [flagged, _row("haiku", "closed", "g/cp2", "wrong")])
+    data = collect([a])
+    assert [r["canary"] for r in data["results"]] == ["strong", None]
+    out = tmp_path / "report.html"
+    build([a], out)
+    html = out.read_text(encoding="utf-8")
+    assert html.index("Сигналы канарейки") > html.index('<table id="tasks">')      # below the table of riddles
+    assert "drawCanary();" in html and '" canary"' in html
+
+
 def test_model_key():
     assert model_key("claude-sonnet-5-5") == "sonnet" and model_key("Opus") == "opus" and model_key("x") == "x"

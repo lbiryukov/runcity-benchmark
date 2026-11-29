@@ -71,6 +71,14 @@ in whole percent: anything else the account does meanwhile counts too, and a win
 between two snapshots makes the 5-hour figure a lower bound (shown as `≥`), so snapshot often. If
 the tools are missing (a local session), say so in the report instead of guessing.
 
+Before opening a run, read the current figures once (steps 1 and 2 above). If the 5-hour window is
+above 80% used, tell the user when it resets and open the run after that, unless they say to start
+now: a run that begins in a nearly spent window stops within minutes and waits anyway.
+
+Runs worked on at the same time draw on the same windows, so each run's figure includes the
+others' spend. Report the spend of such a group once, from the first `start` snapshot to the last
+`end` snapshot, and say that the per-run figures overlap; do not add them up.
+
 ## Steps
 
 1. **Check the setup once per session.** Confirm the `mcp__rcbench__*` and `mcp__rcjudge__*` tools
@@ -149,43 +157,61 @@ the tools are missing (a local session), say so in the report instead of guessin
      the agents' instructions and tool descriptions, task file hashes), so nothing about the setup
      needs to be written down by hand.
 
-5. **Solve.** For each solver id start a subagent of the agent type printed next to it
-   (`riddle-solver-offline` for `closed` ids, `riddle-solver` for the rest), with `model` set to
-   the run's model, `effort` set to the run's effort, and the prompt `Номер задачи: <id>`. A few in
-   parallel is fine. The subagent's reply is not the result; the answer is whatever it submitted
-   through the tool.
+5. **Solve and judge, as a rolling pool.** For each solver id start a subagent of the agent type
+   printed next to it (`riddle-solver-offline` for `closed` ids, `riddle-solver` for the rest), in
+   the background, with `model` set to the run's model, `effort` set to the run's effort, and the
+   prompt `Номер задачи: <id>`. The subagent's reply is not the result; the answer is whatever it
+   submitted through the tool.
 
-   Work in batches of about five, and after each batch run:
+   Keep six solvers working at a time, counted over all the runs you are working on, unless the
+   user names another number. Do not work in batches: one solver can take forty minutes while the
+   others take three, and a batch waits for its slowest. Each time a solver finishes, do two
+   things at once:
+
+   - start the next id from the queue, so the pool stays full until the queue is empty;
+   - start the judge of the id that just finished (step 6), unless the solver ended with
+     `Прервано: веб недоступен` or died. Judges run beside the pool and are not counted in the six.
+
+   Checkpoints go by the clock, not by the solver. About every 20 minutes (look at `date` when a
+   subagent finishes), when the queue empties, and at once when a solver ends with
+   `Прервано: веб недоступен`, run for each run in progress:
 
    ```bash
-   rcbench sub-status
+   rcbench sub-status runs/<run>
    ```
 
    It saves a checkpoint (results so far, and the subagents' transcripts brought into the run)
    and prints where the run stands, including the subscription usage spent so far. Without an
-   argument it means the run opened or resumed last; when more than one run is in progress, name
-   the run: `rcbench sub-status runs/<run>`. Then record a usage snapshot (see "Subscription
-   usage"). If the 5-hour figure nears 100%, tell the user before starting the next batch.
+   argument it means the run opened or resumed last. Then record a usage snapshot (see
+   "Subscription usage") and commit the checkpoint, one commit for all the runs in progress (what
+   to commit is in step 7). Do not run it or commit after every solver: that was some 190 commits
+   for one evening's runs, and every one of them held the pool up. If the 5-hour figure passes
+   90%, start no new solvers, let the working ones finish, and tell the user when the window resets.
 
    - `PAUSED: <reason>` — a budget is spent or the key is rejected, or the web failed for several
      solvers in a row. Start no more solvers on web arms (closed ids may go on). Tell the user
      the reason right away, with a push notification if you have that tool; commit the checkpoint;
      and continue only when they say it is fixed, with `rcbench sub-resume` (add `--quota <n>` if
-     the account's limit was raised).
-   - `to_retry` — ids cut short by an infrastructure failure, a failed leak check among them:
-     a page that could not be checked is not shown, the id is interrupted instead. They are not
-     failures of the model and score nothing. `rcbench sub-resume` puts them back under `to_solve`; then start a fresh
-     solver for each. What they already searched comes from the cache and costs no quota.
+     the account's limit was raised). A pause on Perplexity's 429 soon after the pool filled means
+     six at once is more than the account's rate allows: say so, and continue with a smaller pool.
+   - `to_retry` — ids cut short by an infrastructure failure: the web, a failed leak check (a page
+     that could not be checked is not shown, the id is interrupted instead), or a fault of the
+     tools themselves. They are not failures of the model and score nothing. `rcbench sub-resume`
+     puts them back under `to_solve`; then start a fresh solver for each. What they already
+     searched comes from the cache and costs no quota.
    - A solver that ends with `Прервано: веб недоступен` is already recorded this way.
    - If a subagent did not start or died for a reason that is not the model's (an error from the
      Agent tool, a usage limit, a crashed session), record it yourself:
      `rcbench sub-infra <id> "<what happened>"`. Do not leave it to count as an unsolved riddle.
 
-6. **Judge.** For each id under `to_judge` start a `riddle-judge` subagent (no `model` override:
-   it is pinned to Opus) with the prompt `Номер дела: <id>`. Its reply is one line,
-   `Вердикт записан: place=…, reasoning=…, knows_answer=…`. Ids with no answer are not judged; they
-   count as failures. An id whose judge failed stays under `to_judge` and is shown as ungraded,
-   not as wrong: start its judge again.
+6. **Judge each answer as soon as it is in.** Start a `riddle-judge` subagent (no `model`
+   override: it is pinned to Opus) with the prompt `Номер дела: <id>`, in the background, the
+   moment the id's solver has finished; do not wait for the other solvers. Its reply is one line,
+   `Вердикт записан: place=…, reasoning=…, knows_answer=…`. A judge that reports there is nothing
+   to judge met an id whose solver submitted no answer: such an id is not judged and counts as a
+   failure, do not start its judge again. At every checkpoint compare with `to_judge`: start a
+   judge for any id listed there that has none working. An id whose judge failed stays under
+   `to_judge` and is shown as ungraded, not as wrong: start its judge again.
 
 7. **Collect.** First record the last usage snapshot with `--label end`.
 
@@ -210,9 +236,9 @@ the tools are missing (a local session), say so in the report instead of guessin
    send the file to the user without opening it.
 
    Then commit the run so it outlives the container: `runs/<run>/`, `data/cache/` and
-   `data/quota.json`, on a branch with a draft pull request, without opening the files. Commit a
-   checkpoint the same way after the solve phase and whenever the run pauses: the container can
-   be reclaimed while a run waits.
+   `data/quota.json`, on a branch with a draft pull request, without opening the files. The
+   checkpoints of step 5 are committed the same way, and so is the state of a run that pauses:
+   the container can be reclaimed while a run waits.
 
    Report the table, the flagged tasks, the share of the 5-hour and weekly limits the run spent
    (the `subscription usage` line of `sub-finish`, also kept under `usage` in `run.json`; with the
@@ -250,8 +276,12 @@ comparable with the finished ones. A run started before ids carried their run ke
   committed to. An answer that gives the riddle back is `wrong`: a description of what the place
   should be like, or the riddle's words rearranged or rephrased into a name with no real spot
   behind it. `place_partial` is the share of real places that came close: the right
-  neighbourhood, the right place among several candidates, the right place called a guess by the
-  solver itself. A riddle with no answer is graded as a failure. No coordinates take part:
+  neighbourhood, the right place among several candidates, or the right line of solving that
+  stopped short of one place. What the solver says of its own confidence does not count: the
+  right place with the right reasoning is `correct` even when the solver calls it a guess (the
+  Tbilisi 2026 runs of 29.11.2026 and all earlier runs were judged by the earlier rule, which
+  gave such an answer `partial`; do not compare their `place_correct` with later runs without
+  judging them again). A riddle with no answer is graded as a failure. No coordinates take part:
   solvers are not asked for them and no distance is measured.
 - `reasoning_matches` is the share where the solver found the idea the riddle is built on. A
   correct place with different reasoning is a lucky or alternative solve; look at the judge's comment.

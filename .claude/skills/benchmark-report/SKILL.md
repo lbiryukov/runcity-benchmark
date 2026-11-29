@@ -14,7 +14,9 @@ What the page shows: a run filter (multiple choice), the share of riddles whose 
 riddle (a row per model run, then «никто») against the share of teams credited with it (tenths), with an arm switch
 (no `live`); a cell opens the list of its riddles, and a riddle there leads to its row of the table; and a table of riddles
 with one mark per model, arm and run; a mark opens the card with the answer, the reasoning, the
-searches and pages read, and the judge's verdict.
+searches and pages read, and the judge's verdict. A dot on a mark is a canary signal (the solver's
+text holds the on-site answer), and the last block of the page counts the signals in the selected
+runs, `live` included, with a button to each card. The canary does not enter the share solved.
 
 ## Rules
 

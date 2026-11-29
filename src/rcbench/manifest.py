@@ -3,9 +3,11 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import platform
 import subprocess
 import sys
+import threading
 from datetime import datetime, timezone
 from importlib import metadata
 from pathlib import Path
@@ -56,11 +58,16 @@ def read(run_dir: Path) -> dict:
     return json.loads((run_dir / "run.json").read_text(encoding="utf-8"))
 
 
+def write_whole(path: Path, text: str) -> None:
+    """Write a file so that a reader never sees half of it, whoever else is writing the same file."""
+    tmp = path.with_name(f"{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
+    tmp.write_text(text, encoding="utf-8")
+    tmp.replace(path)
+
+
 def write(run_dir: Path, manifest: dict) -> None:
     manifest["updated_at"] = now()
-    tmp = run_dir / "run.json.tmp"
-    tmp.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
-    tmp.replace(run_dir / "run.json")
+    write_whole(run_dir / "run.json", json.dumps(manifest, ensure_ascii=False, indent=2))
 
 
 def notify(url: str | None, text: str) -> None:

@@ -19,14 +19,25 @@ from .subscription import Session, ToolError
 
 HOME = Path(os.environ.get("RCBENCH_HOME") or Path(__file__).resolve().parents[2])
 session = Session(HOME)
-lock = threading.Lock()  # budgets are counted from the call log, so calls must not interleave
+# A solver's budget is counted from its own call log, so the calls of one id must not interleave. Calls of
+# different ids share only the cache and the quota file, which look after themselves, and must not wait for
+# each other: a web call takes seconds (the search, then the leak check), and with one lock for everything
+# every solver of every run stood in one queue, down to a closed solver's get_task.
+_locks: dict[str, threading.Lock] = {}
+_locks_guard = threading.Lock()
+
+
+def lock_for(task_id: str) -> threading.Lock:
+    with _locks_guard:
+        return _locks.setdefault(task_id, threading.Lock())
+
 # What the solver reads (the server's note, the tool descriptions) is in Russian, as the tasks are.
 server = MCPServer("rcbench", instructions="Инструменты для решения одной загадки «Бегущего города». Начни с get_task.")
 
 
 def call(tool: str, task_id: str, **args):
     """A refusal has to reach the solver with its text; the library hides the text of any other exception."""
-    with lock:
+    with lock_for(task_id):
         try:
             return session.call(tool, task_id, **args)
         except ToolError as e:
