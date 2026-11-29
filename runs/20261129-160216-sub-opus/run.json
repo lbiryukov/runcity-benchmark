@@ -262,23 +262,23 @@
     "needs an external page": 1
   },
   "notes": [],
-  "updated_at": "2026-11-29T22:16:03+00:00",
+  "updated_at": "2026-11-29T23:03:08+00:00",
   "usage": {
     "five_hour": {
-      "spent_pct": 127.0,
+      "spent_pct": 155.0,
       "resets": 0,
       "lower_bound": false
     },
     "seven_day": {
-      "spent_pct": 17.0,
+      "spent_pct": 20.0,
       "resets": 0,
       "lower_bound": false
     },
-    "snapshots": 9,
+    "snapshots": 10,
     "segments": 2,
     "now": {
-      "five_hour": 24.0,
-      "seven_day": 77.0
+      "five_hour": 52.0,
+      "seven_day": 80.0
     }
   },
   "resumes": [
