@@ -119,8 +119,44 @@ VERDICT_SCHEMA = {
 }
 
 
+# A judge reads the case as one tool result, and a tool result has a size limit: a solver that made a hundred
+# web calls leaves a trail far past it. The trail keeps every call and its input; each url is listed once, at
+# its first appearance, with a short title, and the results past this budget are counted instead of listed.
+TRAIL_BUDGET = 20_000
+TITLE_CHARS = 100
+
+
+def compact_trail(trail: list[dict], budget: int = TRAIL_BUDGET) -> list[dict]:
+    """The web trail cut to fit a tool result: every call kept, each url once, then results counted, not listed."""
+    seen: set = set()
+    out, used = [], 0
+    for call in trail:
+        entry = {"tool": call["tool"], "input": call["input"], "results": []}
+        used += len(json.dumps(entry, ensure_ascii=False))
+        omitted = repeated = 0
+        for r in call.get("results", []):
+            if r.get("url") in seen:
+                repeated += 1
+                continue
+            seen.add(r.get("url"))
+            item = {"title": (r.get("title") or "")[:TITLE_CHARS], "url": r.get("url")}
+            size = len(json.dumps(item, ensure_ascii=False))
+            if used + size > budget:
+                omitted += 1
+                continue
+            entry["results"].append(item)
+            used += size
+        if repeated:
+            entry["уже_были_выше"] = repeated
+        if omitted:
+            entry["не_показано_ради_размера"] = omitted
+        out.append(entry)
+    return out
+
+
 def build_case(case_id: str, task: Task, answer: dict, had_web: bool, web_trail: list[dict]) -> dict:
     """Everything the judge needs: the riddle, the key, the solver's answer and its web trail."""
+    web_trail = compact_trail(web_trail)
     return {
         "case_id": case_id, "game": task.event_title, "city": task.city, "solver_had_web": had_web,
         "checkpoint_text": task.description, "on_site_question": task.question,

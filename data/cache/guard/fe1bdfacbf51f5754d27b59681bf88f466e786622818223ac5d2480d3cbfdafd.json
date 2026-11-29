@@ -1,0 +1,1 @@
+{"leak": false, "reason": "Карточка дома с адресом из кадастрового/агрегаторного сервиса, без связи с игрой и без текста задания.", "url": "https://kazan.cian.ru/dom/tatarstan-kazan-derbyshki-ulica-sovetskaya-dom-20-8432139/", "task": "kazan2026/cp324", "model": "haiku", "version": 1, "at": "2026-11-29T08:45:25+00:00"}
