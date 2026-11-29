@@ -302,23 +302,40 @@
     "needs an external page": 1
   },
   "notes": [],
-  "updated_at": "2026-11-29T17:18:36+00:00",
+  "updated_at": "2026-11-29T21:02:56+00:00",
   "usage": {
     "five_hour": {
-      "spent_pct": 44.0,
+      "spent_pct": 105.0,
       "resets": 0,
       "lower_bound": false
     },
     "seven_day": {
-      "spent_pct": 6.0,
+      "spent_pct": 14.0,
       "resets": 0,
       "lower_bound": false
     },
-    "snapshots": 4,
-    "segments": 1,
+    "snapshots": 7,
+    "segments": 2,
     "now": {
-      "five_hour": 44.0,
-      "seven_day": 66.0
+      "five_hour": 2.0,
+      "seven_day": 74.0
     }
-  }
+  },
+  "resumes": [
+    {
+      "at": "2026-11-29T21:02:42+00:00",
+      "code": {
+        "git_commit": "7cb2f0ca0d0ce1e383a4003754e4ad91a52c251c",
+        "git_branch": "claude/blissful-meitner-bwj9nw",
+        "git_dirty": true
+      },
+      "retried": [
+        "20261129-160212-sub-sonnet/dated/2026/cp718",
+        "20261129-160212-sub-sonnet/dated/2026/cp721",
+        "20261129-160212-sub-sonnet/dated/2026/cp722"
+      ],
+      "code_changed": true,
+      "tasks_changed": []
+    }
+  ]
 }
