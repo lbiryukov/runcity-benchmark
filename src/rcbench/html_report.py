@@ -103,7 +103,8 @@ def collect(run_dirs: list[Path]) -> dict:
         rows = latest([json.loads(line) for line in results_path.open(encoding="utf-8") if line.strip()])
         run_id = manifest.get("run_id") or run_dir.name
         model = model_key(manifest.get("model") or (rows[0]["model"] if rows else ""))
-        runs.append({"id": run_id, "model": model, "effort": manifest.get("effort"),
+        games = sorted({r["task_id"].partition("/")[0] for r in rows})
+        runs.append({"id": run_id, "model": model, "effort": manifest.get("effort"), "games": games,
                      "arms": manifest.get("arms") or sorted({r["mode"] for r in rows}),
                      "created": manifest.get("created_at"), "status": manifest.get("status"), "n": len(rows)})
         for row in rows:
@@ -123,6 +124,7 @@ def collect(run_dirs: list[Path]) -> dict:
             answer, verdict = row.get("answer") or {}, row.get("verdict") or {}
             results.append({
                 "run": run_id, "model": model, "arm": row["mode"], "task": row["task_id"],
+                "game": row["task_id"].partition("/")[0],
                 "status": row.get("status"), "outcome": _outcome(row),
                 "place": answer.get("place"), "reasoning": answer.get("reasoning"),
                 "onsite": answer.get("onsite_answer") or None,
@@ -136,7 +138,13 @@ def collect(run_dirs: list[Path]) -> dict:
             })
     arms = sorted({r["arm"] for r in results}, key=lambda a: (ARM_ORDER.index(a) if a in ARM_ORDER else 99, a))
     models = sorted({r["model"] for r in results}, key=lambda m: (MODEL_RANK.get(m, 99), m))
-    return {"runs": sorted(runs, key=lambda r: r["id"]), "results": results, "arms": arms, "models": models,
+    games = sorted({r["game"] for r in results})
+    titles = {g: next((t["game"] for t in tasks.values() if t["id"].partition("/")[0] == g and t.get("game")), g)
+              for g in games}
+    # Oldest first: the page takes the last run as the newest one.
+    runs.sort(key=lambda r: (r.get("created") or "", r["id"]))
+    return {"runs": runs, "results": results, "arms": arms, "models": models,
+            "games": [{"id": g, "title": titles[g]} for g in games],
             "model_rank": MODEL_RANK,
             "tasks": [tasks[t] for t in sorted(tasks, key=_cp_order)]}
 
@@ -268,8 +276,10 @@ details summary { cursor: pointer; color: var(--accent); }
 
   <section class="card">
     <div class="row">
-      <div><h2>Прогоны</h2><p class="sub">Отметьте прогоны, которые войдут в отчёт</p></div>
-      <div><button class="btn" id="all">Все</button> <button class="btn" id="none">Ни одного</button></div>
+      <div><h2 id="filter-title">Игры</h2><p class="sub" id="filter-sub"></p></div>
+      <div><span class="seg" id="filter-mode" role="group" aria-label="Фильтр">
+          <button data-mode="games">По играм</button><button data-mode="runs">По прогонам</button></span>
+        <button class="btn" id="all">Все</button> <button class="btn" id="none">Ни одного</button></div>
     </div>
     <div class="filters" id="runs"></div>
   </section>
@@ -277,7 +287,8 @@ details summary { cursor: pointer; color: var(--accent); }
   <section class="card">
     <h2>Решено загадок, %</h2>
     <p class="sub">Доля загадок, где судья признал место верным (correct), по модели и режиму. Сбои инфраструктуры и
-      ответы без вердикта в знаменатель не входят; несколько прогонов одной модели складываются.</p>
+      ответы без вердикта в знаменатель не входят. В фильтре по играм у каждой модели, ветки и загадки берётся
+      решение из последнего прогона; в фильтре по прогонам решения выбранных прогонов складываются.</p>
     <div class="legend" id="bars-legend"></div>
     <div class="tablewrap" id="bars"></div>
   </section>
@@ -321,34 +332,76 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "
 const pct = v => v == null ? "—" : Math.round(v * 100) + "%";
 const armColor = a => `var(--arm-${a}, var(--ink-2))`;
 
-// The choice is remembered per browser, and a page opened from disk may share its storage with other
-// copies of the report. A run this browser has not seen yet starts selected, and an empty choice
-// falls back to all runs, so a new report never opens blank.
+// Two filters: by game (default), where each model, arm and riddle takes its answer from the newest run
+// of the selected games, and by run, where the selected runs' answers add up. The choice is remembered
+// per browser, and a page opened from disk may share its storage with other copies of the report: an
+// item this browser has not seen yet starts with its default, and an empty choice falls back to the
+// default, so a new report never opens blank.
+const GAME = Object.fromEntries(D.games.map(g => [g.id, g.title]));
+const RUN_ORDER = Object.fromEntries(D.runs.map((r, i) => [r.id, i]));   // runs come oldest first
+const gameIds = D.games.map(g => g.id), runIds = D.runs.map(r => r.id);
+const newestRuns = () => {   // the newest run of every game and model
+  const last = {};
+  D.runs.forEach(r => r.games.forEach(g => { last[g + "|" + r.model] = r.id; }));
+  return new Set(Object.values(last));
+};
+const restore = (saved, all, defaults) => {
+  const ok = saved && Array.isArray(saved.selected) && Array.isArray(saved.known);
+  const s = new Set(ok ? all.filter(id => saved.selected.includes(id) || (!saved.known.includes(id) && defaults.has(id)))
+                       : [...defaults]);
+  if (!s.size) defaults.forEach(id => s.add(id));
+  return s;
+};
 let saved = null;
-try { saved = JSON.parse(localStorage.getItem("rcbench-runs-v2") || "null"); } catch (e) {}
-const ids = D.runs.map(r => r.id);
-const selected = new Set(saved && Array.isArray(saved.selected) && Array.isArray(saved.known)
-  ? ids.filter(id => saved.selected.includes(id) || !saved.known.includes(id)) : ids);
-if (!selected.size) ids.forEach(id => selected.add(id));
+try { saved = JSON.parse(localStorage.getItem("rcbench-filter-v3") || "null"); } catch (e) {}
+let mode = saved && saved.mode === "runs" ? "runs" : "games";
+const selGames = restore(saved && saved.games, gameIds, new Set(gameIds));
+const selRuns = restore(saved && saved.runs, runIds, newestRuns());
+const runTitle = r => `${r.games.map(g => GAME[g] || g).join(", ")} · ${mlabel(r.model)} · ${r.arms.join(", ")}`;
 const nonLive = () => D.arms.filter(a => a !== "live");
 let scatterArm = nonLive().includes("dated") ? "dated" : nonLive()[0];
 let sortBy = "id";
 
-const rows = () => D.results.filter(r => selected.has(r.run));
+const rows = () => {
+  if (mode === "runs") return D.results.filter(r => selRuns.has(r.run));
+  const best = {};
+  D.results.filter(r => selGames.has(r.game)).forEach(r => {
+    const k = r.model + "|" + r.arm + "|" + r.task, b = best[k];
+    if (!b || RUN_ORDER[r.run] > RUN_ORDER[b.run]) best[k] = r;
+  });
+  return Object.values(best);
+};
 const scored = r => r.outcome === "correct" || r.outcome === "partial" || r.outcome === "wrong";
 
-// ---------- run filter ----------
+// ---------- filter ----------
 function drawRuns() {
   const box = document.getElementById("runs");
-  box.innerHTML = D.runs.map(r => `<label class="chip"><input type="checkbox" value="${esc(r.id)}" ${selected.has(r.id) ? "checked" : ""}>
-    <span>${esc(mlabel(r.model))}${r.effort ? " · " + esc(r.effort) : ""}</span>
-    <small>${esc(r.id)} · ${esc(r.arms.join(", "))} · ${r.n} строк</small></label>`).join("") || '<span class="muted">Прогонов нет</span>';
+  document.querySelectorAll("#filter-mode button").forEach(b => b.setAttribute("aria-pressed", b.dataset.mode === mode));
+  document.getElementById("filter-title").textContent = mode === "games" ? "Игры" : "Прогоны";
+  document.getElementById("filter-sub").textContent = mode === "games"
+    ? "Отметьте игры; по каждой модели, ветке и загадке берётся последний прогон"
+    : "Отметьте прогоны; по умолчанию — последний прогон каждой модели в каждой игре";
+  const sel = mode === "games" ? selGames : selRuns;
+  box.innerHTML = (mode === "games"
+    ? D.games.map(g => {
+        const runs = D.runs.filter(r => r.games.includes(g.id));
+        return `<label class="chip"><input type="checkbox" value="${esc(g.id)}" ${sel.has(g.id) ? "checked" : ""}>
+          <span>${esc(g.title)}</span>
+          <small>${esc([...new Set(runs.map(r => mlabel(r.model)))].join(", "))} · прогонов: ${runs.length}</small></label>`;
+      })
+    : D.runs.slice().reverse().map(r => `<label class="chip"><input type="checkbox" value="${esc(r.id)}" ${sel.has(r.id) ? "checked" : ""}>
+        <span>${esc(runTitle(r))}</span>
+        <small>${esc(r.id)}${r.effort ? " · " + esc(r.effort) : ""} · ${r.n} строк</small></label>`)
+  ).join("") || '<span class="muted">Нет данных</span>';
   box.querySelectorAll("input").forEach(i => i.addEventListener("change", () => {
-    i.checked ? selected.add(i.value) : selected.delete(i.value); refresh();
+    i.checked ? sel.add(i.value) : sel.delete(i.value); refresh();
   }));
 }
-document.getElementById("all").onclick = () => { D.runs.forEach(r => selected.add(r.id)); drawRuns(); refresh(); };
-document.getElementById("none").onclick = () => { selected.clear(); drawRuns(); refresh(); };
+document.querySelectorAll("#filter-mode button").forEach(b => b.onclick = () => { mode = b.dataset.mode; drawRuns(); refresh(); });
+document.getElementById("all").onclick = () => {
+  (mode === "games" ? gameIds : runIds).forEach(id => (mode === "games" ? selGames : selRuns).add(id)); drawRuns(); refresh();
+};
+document.getElementById("none").onclick = () => { (mode === "games" ? selGames : selRuns).clear(); drawRuns(); refresh(); };
 
 // ---------- tooltip ----------
 const tip = document.getElementById("tip");
@@ -502,7 +555,7 @@ dlg.addEventListener("click", ev => { if (ev.target === dlg) dlg.close(); });
 function openCard(r) {
   const t = TASKS[r.task] || {};
   document.getElementById("dlg-title").innerHTML =
-    `<h2>${esc(mlabel(r.model))} · ${esc(r.arm)} · ${esc(r.task)}</h2><div class="muted">${esc(r.run)}${r.effort ? " · усилие " + esc(r.effort) : ""}</div>` +
+    `<h2>${esc(mlabel(r.model))} · ${esc(r.arm)} · ${esc(r.task)}</h2><div class="muted">${esc(GAME[r.game] || r.game)} · прогон ${esc(r.run)}${r.effort ? " · усилие " + esc(r.effort) : ""}</div>` +
     `<div class="badges"><span class="badge ${esc(r.outcome)}">${SYMBOL[r.outcome] || "?"} ${esc(OUTCOME[r.outcome] || r.outcome)}</span>` +
     (r.v_reasoning ? `<span class="badge">${esc(REASONING[r.v_reasoning] || r.v_reasoning)}</span>` : "") +
     (r.knows ? `<span class="badge wrong">судья: похоже на знание ответа</span>` : "") +
@@ -534,10 +587,15 @@ function openCard(r) {
 }
 
 function refresh() {
-  try { localStorage.setItem("rcbench-runs-v2", JSON.stringify({known: ids, selected: [...selected]})); } catch (e) {}
+  try {
+    localStorage.setItem("rcbench-filter-v3", JSON.stringify({mode,
+      games: {known: gameIds, selected: [...selGames]}, runs: {known: runIds, selected: [...selRuns]}}));
+  } catch (e) {}
   const R = rows();
+  const what = mode === "games" ? `Игр выбрано: ${selGames.size} из ${D.games.length}`
+                                : `Прогонов выбрано: ${selRuns.size} из ${D.runs.length}`;
   document.getElementById("summary").textContent =
-    `Прогонов выбрано: ${selected.size} из ${D.runs.length} · загадок: ${new Set(R.map(r => r.task)).size} · решений: ${R.length}`;
+    `${what} · прогонов в расчёте: ${new Set(R.map(r => r.run)).size} · загадок: ${new Set(R.map(r => r.task)).size} · решений: ${R.length}`;
   drawBars(); drawScatterArms(); drawScatter(); drawTable();
 }
 drawRuns(); refresh();

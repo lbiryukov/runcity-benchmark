@@ -40,3 +40,14 @@ def test_collect_and_render(tmp_path):
 
 def test_model_key():
     assert model_key("claude-sonnet-5-5") == "sonnet" and model_key("Opus") == "opus" and model_key("x") == "x"
+
+
+def test_games_and_run_order(tmp_path):
+    old = _run(tmp_path, "r-old", "haiku", [_row("haiku", "closed", "g/cp2", "wrong")])
+    new = _run(tmp_path, "r-new", "haiku", [_row("haiku", "closed", "g/cp2", "correct")])
+    for d, at in ((old, "2026-01-01"), (new, "2026-02-01")):
+        m = json.loads((d / "run.json").read_text()); m["created_at"] = at; (d / "run.json").write_text(json.dumps(m))
+    data = collect([new, old])
+    assert data["games"] == [{"id": "g", "title": "G"}]
+    assert [r["id"] for r in data["runs"]] == ["r-old", "r-new"] and data["runs"][1]["games"] == ["g"]
+    assert {r["game"] for r in data["results"]} == {"g"}

@@ -9,16 +9,22 @@ The current report is `report.html` next to this file. Which runs it covers is `
 directory per line (`#` starts a comment). The page is built by `rcbench html-report` from those
 runs' `run.json`, `results.jsonl` and transcripts; nothing in it is edited by hand.
 
-What the page shows: a run filter (multiple choice), the share of riddles whose place the judge ruled
-`correct` by model and arm, the weakest model that solved each riddle (1 Haiku … 4 Fable, 0 nobody)
-against the share of teams credited with it, with an arm switch (no `live`), and a table of riddles
-with one mark per model, arm and run; a mark opens the card with the answer, the reasoning, the
-searches and pages read, and the judge's verdict.
+What the page shows: a filter by game (the default) or, on a switch, by run; the share of riddles whose
+place the judge ruled `correct` by model and arm; the weakest model that solved each riddle (1 Haiku …
+4 Fable, 0 nobody) against the share of teams credited with it, with an arm switch (no `live`); and a
+table of riddles with one mark per model and arm; a mark opens the card with the answer, the reasoning,
+the searches and pages read, and the judge's verdict.
+
+- **By game**: every game in `runs.txt` starts selected, and for each model, arm and riddle the page
+  takes the answer of the newest run (by `created_at`), so older runs of the same model are replaced,
+  not added up.
+- **By run**: each run is named by game, model and arms; the newest run of each model in each game
+  starts selected, and the selected runs' answers add up (several marks in a cell).
 
 ## Rules
 
 - **The report holds the organisers' keys** (the «Отгадка» in every card) and the riddles. It is
-  committed because the repository is private, like `data/tasks/`; it must never be published
+  committed (not ignored) because the repository is private, like `data/tasks/`; it must never be published
   outside it (no Artifact, Drive, mail or gist). Do not read `report.html` into your context: it
   is built from data, and checking it needs the counts the command prints and a render, not its text.
   Do not run this skill while a benchmark run is in progress in the session; the orchestrating session
@@ -27,10 +33,9 @@ searches and pages read, and the judge's verdict.
 - **Only finished runs go in**: `status` `completed` in `run.json`, and judged. A run still in progress
   belongs in the report only when the user asks for it, and then say so. A run that `sub-finish`
   closed with a few ids left unjudged goes in after its run; note the open ids in `runs.txt`.
-- **One run per model and game by default.** The charts add up every selected run of a model, so two
-  runs of the same model on the same riddles double its weight. When a newer run replaces an older
-  one (new rubric, new arms, other effort), replace its line instead of adding one; keep the older
-  run only when the user wants it in the filter.
+- **Older runs may stay in `runs.txt`.** The game filter takes the newest run of each model, arm and
+  riddle, so an older run only shows up in the run filter. Drop a run from `runs.txt` when it should not
+  be offered at all (a broken or superseded setup).
 - A run directory must be in this branch. Runs are committed on the branch of the session that ran
   them; bring a finished run in with
   `git fetch origin <branch> && git checkout origin/<branch> -- runs/<run>`
