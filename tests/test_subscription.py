@@ -10,8 +10,8 @@ from fakes import ApiError
 from rcbench import grade as G
 from rcbench import manifest as M
 from rcbench.errors import PauseRun
-from rcbench.subscription import (Session, ToolError, finish_run, mark_infra, resume_run, solver_agent, start_run,
-                                  status)
+from rcbench.subscription import (Session, ToolError, finish_run, mark_declined, mark_infra, redo, resume_run,
+                                  solver_agent, solver_wording, start_run, status)
 from rcbench.tasks import Task, save_tasks
 from rcbench.timemachine import Quota
 
@@ -66,7 +66,7 @@ def ids(run, cp=700):
 
 
 def answer(s, sid, **kw):
-    return s.call("submit_answer", sid, **{"place": "мост у дома 5", "reasoning": "игра слов", **kw})
+    return s.call("submit_answer", sid, **{"place": "мост у дома 5", "clues": "игра слов", **kw})
 
 
 def test_run_has_the_same_text_riddles_in_every_arm(home):
@@ -119,10 +119,10 @@ def test_per_task_budget_and_unknown_ids(home):
             s.call("get_task", bad)
 
 
-def test_answer_needs_place_and_reasoning_and_is_recorded_once(home):
+def test_answer_needs_place_and_clues_and_is_recorded_once(home):
     C, _ = ids(open_run(home))
     s = Session(home)
-    for bad in ({"reasoning": " "}, {"place": ""}):
+    for bad in ({"clues": " "}, {"place": ""}):
         with pytest.raises(ToolError):
             answer(s, C, **bad)
     with pytest.raises(TypeError):                                          # nobody is asked for coordinates
@@ -142,7 +142,7 @@ def test_judge_sees_the_key_and_the_trail_and_verdict_is_recorded_once(home):
     case = s.get_case(S)
     assert case["key"] == {"organisers_explanation": "СЕКРЕТНАЯ ОТГАДКА 700", "on_site_answers": ["Яма"]}
     assert case["city"] == "Икс"                                            # and so is the judge
-    assert case["solver_had_web"] and case["solver"]["reasoning"] == "игра слов"
+    assert case["solver_had_web"] and case["solver"]["clues"] == "игра слов"
     text = json.dumps(case, ensure_ascii=False)                              # the verdict cannot lean on the map:
     assert "52.51" not in text and "13.41" not in text and "distance" not in text
     assert case["solver"]["web_trail"] == [{"tool": "web_search", "input": {"queries": ["мост"]},
@@ -166,7 +166,8 @@ def test_status_and_results(home):
     s.call("web_search", S, queries=["мост"])
     s.call("read_pages", S, urls=["https://example.org/a"])
     answer(s, S)
-    assert status(home) == {"paused": None, "to_solve": [C3, S3], "to_retry": [], "to_judge": [C, S]}
+    assert status(home) == {"paused": None, "paused_all_arms": False, "to_solve": [C3, S3], "to_retry": [], "to_judge": [C, S],
+                            "declined": []}
     s.submit_verdict(C, "partial", "different", True, "к")
     s.submit_verdict(S, "correct", "matches", False, "к")
     assert status(home)["to_judge"] == []
@@ -356,7 +357,7 @@ def test_the_two_servers_over_stdio(home):
     names, (got, refused, done) = stdio("rcbench.mcp_server", home, [
         ("get_task", {"task_id": C}),
         ("web_search", {"task_id": C, "queries": ["q"]}),
-        ("submit_answer", {"task_id": C, "place": "мост", "reasoning": "игра слов"}),
+        ("submit_answer", {"task_id": C, "place": "мост", "clues": "игра слов"}),
     ])
     assert sorted(names) == ["get_task", "read_pages", "submit_answer", "web_search"]
     assert "загадка 700" in got.content[0].text and not got.is_error
@@ -375,8 +376,8 @@ def test_the_two_servers_over_stdio(home):
 
 def test_the_answer_tool_asks_for_no_coordinates(home):
     tool = stdio("rcbench.mcp_server", home, [])[0]["submit_answer"]
-    assert set(tool.input_schema["properties"]) == {"task_id", "place", "reasoning", "onsite_answer"}
-    assert "координат" not in tool.description and "догадку" in tool.description
+    assert set(tool.input_schema["properties"]) == {"task_id", "place", "clues", "onsite_answer"}
+    assert "координат" not in tool.description and "догадка" in tool.description
 
 
 SOLVER_TOOLS = ["mcp__rcbench__get_task", "mcp__rcbench__web_search", "mcp__rcbench__read_pages",
@@ -663,7 +664,7 @@ def test_on_site_answer_in_the_submission_raises_the_canary(home):
     C3 = ids(run, 703)[0]
     s = Session(home)
     answer(s, C, onsite_answer="яма")
-    answer(s, C3, reasoning="на табличке написано Яма")
+    answer(s, C3, clues="на табличке написано Яма")
     assert s.get_case(C)["solver"]["on_site_answer"] == "яма"
     _, rows = finish_run(home, home / "none")
     flagged = {r["solver_id"]: (r["canary"], r["flags"]) for r in rows if r["canary"]}
@@ -733,3 +734,201 @@ def test_solvers_do_not_wait_for_each_other_but_one_solver_takes_turns(monkeypat
     for th in threads:
         th.join(15)
     assert len(done) == 7 and max(most) == 1    # all finished, and no id was ever inside twice at once
+
+
+# --- a safety classifier of the API stops a solver ---------------------------------------------------------
+
+STOPPED = ("API Error: Fable 5.2's safeguards flagged this message. Claude Code can't respond to this message with "
+           "Fable 5.2.\n\nDetails: `[reasoning_extraction]`\n\nRequest ID: req_1")
+
+
+def reword(home, text="Ты разгадываешь загадку. Сдай место и расшифровку."):
+    """Change what the solvers read: the wording a classifier stop depends on."""
+    path = home / ".claude" / "agents" / "riddle-solver.md"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+
+
+def ticking(monkeypatch):
+    """Records are ordered by their time, to the second; give every record its own."""
+    clock = iter(range(10_000))
+    monkeypatch.setattr(M, "now", lambda: f"2026-11-30T00:{next(clock) // 60:02d}:{next(clock) % 60:02d}+00:00")
+
+
+def test_nothing_a_solver_reads_asks_for_its_reasoning():
+    """A request for the model's reasoning in its output is what the `reasoning_extraction` classifier stops; the
+    API documentation names a `reasoning`, `thinking` or `trace` field in a tool input among the usual causes."""
+    import inspect
+    import re
+    from pathlib import Path
+
+    from rcbench import agent, mcp_server
+    root = Path(__file__).parent.parent
+    read = [(root / ".claude" / "agents" / f"{name}.md").read_text(encoding="utf-8")
+            for name in ("riddle-solver", "riddle-solver-offline")]
+    read += [inspect.getdoc(getattr(mcp_server, name)) for name in mcp_server.TOOLS]
+    read += [agent.SYSTEM, json.dumps(agent.tools_for("snapshot"), ensure_ascii=False)]
+    for text in read:
+        assert not re.search(r"reasoning|thinking|\btrace\b|scratchpad|рассужд|размышл|ход мысл|подсказка за подсказкой",
+                             text, re.IGNORECASE)
+    for fields in (inspect.signature(mcp_server.submit_answer).parameters,
+                   agent.SUBMIT_TOOL["input_schema"]["properties"]):
+        assert set(fields) - {"task_id"} == {"place", "clues", "onsite_answer"}
+
+
+def test_an_answer_from_before_the_field_was_renamed_is_still_read(home):
+    run = open_run(home)
+    C, _ = ids(run)
+    s = Session(home)
+    s.call("get_task", C)
+    s._store(run, "answers", C, {"place": "мост", "reasoning": "по-старому", "onsite_answer": "", "at": M.now()})
+    assert s.get_case(C)["solver"]["clues"] == "по-старому"
+    assert G.canary({"place": "мост", "reasoning": "на табличке написано Яма"}, task(700)) == "strong"
+    _, rows = finish_run(home, home / "none")
+    assert rows[0]["flags"] == []            # no wording was recorded with it, so nothing is claimed about it
+
+
+def test_a_classifier_stop_is_declined_and_waits_for_another_wording(home):
+    run = open_run(home)
+    C, S = ids(run)
+    s = Session(home)
+    s.call("get_task", C)
+    state = mark_declined(home, C, STOPPED)
+    assert state["declined"] == [C] and state["to_retry"] == [] and C not in state["to_solve"] and not state["paused"]
+    answer(s, S)
+    with pytest.raises(ValueError, match="recorded answer"):       # a solver that answered was not stopped for good
+        mark_declined(home, S, STOPPED)
+
+    _, rows = finish_run(home, home / "none")
+    row = {r["solver_id"]: r for r in rows}[C]
+    assert row["status"] == "declined" and "reasoning_extraction" in row["error"]
+    assert row["declined"]["category"] == "reasoning_extraction"
+    closed = [x for x in G.summarize(rows) if x["mode"] == "closed"][0]      # neither for nor against the model
+    assert (closed["tasks"], closed["infra"], closed["declined"], closed["graded"], closed["place_correct"]) == (2, 1, 1, 0, None)
+    assert M.read(home / run["run_dir"])["status"] == "incomplete"           # C3, S3 and a verdict are still owed
+
+    for retry in (False, True):                # the same request meets the same classifier: it is not sent again
+        last = resume_run(home, retry_declined=retry)["resumes"][-1]
+        assert last["declined_kept"] == [C] and last["retried_declined"] == [] and not last["wording_changed"]
+        assert status(home)["declined"] == [C]
+    reword(home)
+    assert resume_run(home)["resumes"][-1]["declined_kept"] == [C]              # and not without being asked to
+    last = resume_run(home, retry_declined=True)["resumes"][-1]
+    assert last["retried_declined"] == [C] and last["declined_kept"] == [] and last["wording_changed"]
+    state = status(home)
+    assert state["declined"] == [] and C in state["to_solve"]
+    kept = sorted(p.name for p in (home / run["run_dir"] / "retries").iterdir())
+    assert kept == ["closed_x2026_cp700.1.json", "closed_x2026_cp700.1.jsonl"]
+    assert json.loads((home / run["run_dir"] / "retries" / kept[0]).read_text(encoding="utf-8"))["kind"] == "declined"
+    assert s.call("get_task", C) and answer(s, C) == "recorded"
+
+
+def test_classifier_stops_in_a_row_pause_the_run_without_cutting_off_the_solvers_at_work(home, monkeypatch):
+    notes = []
+    monkeypatch.setattr(M, "notify", lambda url, text: notes.append(text))
+    ticking(monkeypatch)
+    save_tasks([task(n) for n in (700, 701, 702)], home / "data" / "tasks" / "x2026.jsonl")
+    run = open_run(home, arms=("closed", "snapshot"))
+    closed, web = run["solver_ids"][:3], run["solver_ids"][3:]
+    s = Session(home, client=FakePerplexity())
+    answer(s, web[0])
+    for sid in closed[:2]:
+        assert not mark_declined(home, sid, STOPPED)["paused"]
+    state = mark_declined(home, closed[2], STOPPED)
+    assert "3 solvers in a row" in state["paused"] and state["paused_all_arms"] and len(notes) == 1
+    assert M.read(home / run["run_dir"])["status"] == "paused"
+    # the pause is for the orchestrator; a solver already at work on a web arm is served as before
+    assert s.call("web_search", web[1], queries=["q"]) and answer(s, web[1]) == "recorded"
+    assert status(home)["to_retry"] == []
+    resume_run(home)
+    assert status(home)["paused"] is None
+    assert not mark_declined(home, web[2], STOPPED)["paused"]         # an answer came in between: one stop, not four
+
+
+def test_a_hard_pause_replaces_a_soft_one(home, monkeypatch):
+    monkeypatch.setattr(M, "notify", lambda url, text: None)
+    run = open_run(home)
+    _, S = ids(run)
+    s = Session(home)
+    s.pause(run, "the wording", soft=True)
+    s.pause(run, "the wording again", soft=True)
+    assert status(home)["paused"] == "the wording" and s.call("get_task", S)
+    s.pause(run, "the key is rejected")
+    assert status(home)["paused"] == "the key is rejected" and not status(home)["paused_all_arms"]
+    with pytest.raises(ToolError, match="недоступны"):
+        s.call("web_search", S, queries=["q"])
+
+
+def test_an_attempt_can_be_set_aside_and_an_answer_under_another_wording_says_so(home):
+    run = open_run(home)
+    C, S = ids(run)
+    s = Session(home)
+    with pytest.raises(ValueError, match="no attempt"):
+        redo(home, C, "nothing to redo")
+    answer(s, C)
+    s.submit_verdict(C, "partial", "partial", False, "к")
+    answer(s, S)
+    transcript = home / run["run_dir"] / "transcripts" / "solver_closed_x2026_cp700.jsonl"
+    transcript.parent.mkdir()
+    transcript.write_text("{}\n", encoding="utf-8")
+    redo(home, C, "a safety classifier stopped it mid-way")
+    state = status(home)
+    assert C in state["to_solve"] and state["to_judge"] == [S]
+    kept = sorted(p.name.split(".", 2)[2] for p in (home / run["run_dir"] / "retries").iterdir())
+    assert kept == ["answer.json", "json", "jsonl", "solver.jsonl", "verdict.json"] and not transcript.exists()
+    reword(home)
+    assert answer(s, C) == "recorded"
+    redo(home, C, "once more")                                                  # attempts are numbered, none is overwritten
+    assert len(list((home / run["run_dir"] / "retries").glob("closed_x2026_cp700.2.*"))) == 3
+    answer(s, C)
+    _, rows = finish_run(home, home / "none")
+    by_id = {r["solver_id"]: r for r in rows}
+    assert by_id[S]["flags"] == []                                              # answered under the run's own wording
+    assert len(by_id[C]["flags"]) == 1 and by_id[C]["flags"][0].startswith("answered under solver instructions changed")
+    assert by_id[C]["answer"]["wording"] == solver_wording({"files": {".claude/agents/riddle-solver.md": (
+        home / ".claude" / "agents" / "riddle-solver.md").read_text(encoding="utf-8")}, "tools": run["prompts"]["tools"]})
+
+
+def stopped_transcript(root, agent_id, sid, went_on):
+    """A solver's transcript in which a safety classifier stops a turn, as Claude Code writes it."""
+    path = root / "proj" / "sess" / "subagents" / f"agent-{agent_id}.jsonl"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    turn = lambda n, stop, content, model="claude-fable-5-2": {   # noqa: E731
+        "type": "assistant", "timestamp": f"2026-11-29T16:03:{10 + n:02d}.000Z", "effort": "xhigh",
+        "message": {"role": "assistant", "id": f"msg_{n}", "model": model, "stop_reason": stop, "content": content,
+                    "usage": {"input_tokens": 2, "output_tokens": 100}}}
+    call = lambda name: [{"type": "tool_use", "name": f"mcp__rcbench__{name}", "input": {"task_id": sid}}]   # noqa: E731
+    stop = turn(1, "refusal", [{"type": "thinking", "thinking": ""}])
+    told = {"type": "user", "isMeta": True, "timestamp": "2026-11-29T16:03:12.000Z",
+            "message": {"role": "user", "content": "Your response above was stopped by a safety classifier"}}
+    lines = [{"type": "user", "timestamp": "2026-11-29T16:03:00.000Z", "message": {"role": "user", "content": f"Номер задачи: {sid}"}},
+             turn(0, "tool_use", call("get_task")), stop, told]
+    if went_on:
+        lines.append(turn(2, "tool_use", call("submit_answer")))
+    else:
+        lines += [turn(2, "refusal", [{"type": "thinking", "thinking": ""}]),
+                  turn(3, "refusal", [{"type": "text", "text": STOPPED}], model="<synthetic>")]
+    path.write_text("\n".join(json.dumps(x, ensure_ascii=False) for x in lines) + "\n", encoding="utf-8")
+
+
+def test_a_classifier_stop_shows_in_the_transcript_and_flags_the_id(home, tmp_path):
+    root = tmp_path / "claude-projects"
+    run = open_run(home, model="fable")
+    C, S = ids(run)
+    s = Session(home)
+    s.call("get_task", C)
+    mark_declined(home, C, STOPPED)
+    answer(s, S)
+    stopped_transcript(root, "a1", C, went_on=False)
+    stopped_transcript(root, "a2", S, went_on=True)
+    _, rows = finish_run(home, root)
+    by_id = {r["solver_id"]: r for r in rows}
+    ended, went_on = by_id[C], by_id[S]
+    assert ended["status"] == "declined"
+    assert ended["flags"] == ["solver was stopped by a safety classifier (reasoning_extraction): 2 turn(s), and did not go on"]
+    seen = ended["trace"]["solver"]
+    assert seen["models"] == ["claude-fable-5-2"] and seen["turns"] == 3       # the harness's own line is not a turn
+    assert (seen["classifier_stops"], seen["ended_by_classifier"]) == (2, True)
+    # an answer given after a stop is an answer, but not one to take without a look
+    assert went_on["status"] == "answered"
+    assert went_on["flags"] == ["solver was stopped by a safety classifier: 1 turn(s), then went on"]

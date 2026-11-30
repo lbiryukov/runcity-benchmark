@@ -9,7 +9,7 @@ import json
 import re
 from pathlib import Path
 
-from .grade import NOT_SCORED, latest
+from .grade import DECLINED, NOT_SCORED, clues_of, latest
 
 # Order of the models, weakest first (the rows of the "weakest model that solved it" chart); unknown models come after.
 MODEL_RANK = {"haiku": 1, "sonnet": 2, "opus": 3, "fable": 4}
@@ -79,7 +79,9 @@ def _web_calls(transcript: list[dict]) -> list[dict]:
 
 
 def _outcome(row: dict) -> str:
-    """correct / partial / wrong as scored by `grade.summarize`; infra and ungraded stay out of the share."""
+    """correct / partial / wrong as scored by `grade.summarize`; infra, declined and ungraded stay out of the share."""
+    if row.get("status") == DECLINED:
+        return "declined"
     if row.get("status") in NOT_SCORED:
         return "infra"
     if row.get("status") == "invalid" or not row.get("answer"):
@@ -126,7 +128,7 @@ def collect(run_dirs: list[Path]) -> dict:
                 "run": run_id, "model": model, "arm": row["mode"], "task": row["task_id"],
                 "game": row["task_id"].partition("/")[0],
                 "status": row.get("status"), "outcome": _outcome(row),
-                "place": answer.get("place"), "reasoning": answer.get("reasoning"),
+                "place": answer.get("place"), "reasoning": clues_of(answer) or None,
                 "onsite": answer.get("onsite_answer") or None,
                 "v_reasoning": verdict.get("reasoning"), "knows": verdict.get("knows_answer"),
                 "comment": verdict.get("comment"), "error": row.get("error"),
@@ -261,7 +263,7 @@ tr.hl td { background: var(--wash); }
 .mark.correct { background: var(--good); }
 .mark.partial { background: var(--warn); color: #0b0b0b; }
 .mark.wrong { background: transparent; color: var(--bad); box-shadow: inset 0 0 0 1.5px var(--bad); }
-.mark.infra, .mark.ungraded { background: transparent; color: var(--ink-2); box-shadow: inset 0 0 0 1.5px var(--none); }
+.mark.infra, .mark.declined, .mark.ungraded { background: transparent; color: var(--ink-2); box-shadow: inset 0 0 0 1.5px var(--none); }
 .mark:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .mark.canary { position: relative; }
 .mark.canary::after, .dot-canary { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--canary);
@@ -358,9 +360,9 @@ const D = JSON.parse(document.getElementById("data").textContent);
 const TASKS = Object.fromEntries(D.tasks.map(t => [t.id, t]));
 const LABEL = {haiku: "Haiku", sonnet: "Sonnet", opus: "Opus", fable: "Fable"};
 const mlabel = m => LABEL[m] || m;
-const SYMBOL = {correct: "✓", partial: "≈", wrong: "✗", infra: "?", ungraded: "?"};
+const SYMBOL = {correct: "✓", partial: "≈", wrong: "✗", infra: "?", declined: "⊘", ungraded: "?"};
 const OUTCOME = {correct: "место верно", partial: "рядом", wrong: "неверно", infra: "сбой инфраструктуры",
-                 ungraded: "нет вердикта"};
+                 declined: "остановлено классификатором", ungraded: "нет вердикта"};
 const REASONING = {matches: "ход решения совпал", partial: "ход решения частично", different: "ход решения другой",
                    none: "хода решения нет"};
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
@@ -657,7 +659,7 @@ function openCard(r) {
     `<p class="muted">Команд взяли: ${pct(t.human)}${t.teams ? ` (${t.taken} из ${t.teams})` : ""}</p>` +
     `<h3>Ответ решателя</h3>` + (r.place ? `<div class="answer pre">${esc(r.place)}</div>` : `<p class="muted">Ответа нет${r.error ? ": " + esc(r.error) : ""}.</p>`) +
     (r.onsite ? `<p class="muted">Ответ на месте: ${esc(r.onsite)}</p>` : "") +
-    (r.reasoning ? `<h3>Ход решения</h3><div class="pre">${esc(r.reasoning)}</div>` : "") +
+    (r.reasoning ? `<h3>Расшифровка</h3><div class="pre">${esc(r.reasoning)}</div>` : "") +
     (r.solver_notes.length ? `<h3>Что решатель написал по ходу работы</h3>${notes(r.solver_notes)}` : "") +
     `<h3>Поисковые запросы и прочитанные страницы · ${searches} / ${reads}</h3>${web}` +
     `<h3>Судья</h3>` + (r.comment ? `<div class="pre">${esc(r.comment)}</div>` : `<p class="muted">Вердикта нет.</p>`) +

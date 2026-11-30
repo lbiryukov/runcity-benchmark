@@ -13,7 +13,7 @@ def _run(tmp_path, name, model, rows):
 
 def _row(model, mode, task, place, status="judged", human=0.5):
     return {"model": model, "mode": mode, "task_id": task, "status": status, "human_rate": human,
-            "human_taken": 7, "human_teams": 14, "answer": {"place": "x", "reasoning": "r"} if place else None,
+            "human_taken": 7, "human_teams": 14, "answer": {"place": "x", "clues": "r"} if place else None,
             "verdict": {"place": place, "reasoning": "matches", "knows_answer": False, "comment": "к"} if place else None,
             "transcript": [{"tool": "get_task", "output": {"checkpoint_text": "Загадка </script>", "game": "G"}},
                            {"tool": "web_search", "input": {"queries": ["q1", "q2"]}},

@@ -7,7 +7,10 @@ send one.
 
 The loop is hand-written on the Messages API (not a hosted agent) because a benchmark has to own the tool
 surface and log every tool result. Server-side refusal fallbacks are deliberately not enabled: a fallback would
-answer with a different model than the one being measured, so a refusal is recorded as such.
+answer with a different model than the one being measured, so a refusal is recorded as such. A refusal that
+names a category is a safety classifier of the API stopping the request; it is recorded as `declined` and is
+not scored. Nothing here asks the model for its reasoning: the documentation names a `reasoning` field in a
+tool input as what brings the `reasoning_extraction` classifier down on a request, so the answer has `clues`.
 
 The conversation is kept as plain JSON and written to `state_path` after every completed turn. That file is
 both the full prompt log (system prompt, tool definitions, every message in both directions) and the point a
@@ -38,12 +41,12 @@ SYSTEM = """Ты разгадываешь загадку контрольног�
 окрестностях: ищи его там и называй место именно этого города. Одноимённое место в другом городе ответом не является.
 
 Загадки строятся на игре слов, местной истории, названиях улиц, цитатах и культурных отсылках, чаще всего \
-по-русски. Сначала рассуждай от самого текста; инструментами проверяй факты и уточняй место.
+по-русски. Сначала исходи из самого текста; инструментами проверяй факты и уточняй место.
 
-Когда определишься с местом, один раз вызови submit_answer. Отдельный судья сравнит место и твой рассказ с \
+Когда определишься с местом, один раз вызови submit_answer. Отдельный судья сравнит место и расшифровку с \
 объяснением организаторов. Загадка считается решённой, только если ты установил одно конкретное, реально \
-существующее место (улицу, здание, памятник, парк), поэтому назови его однозначно и объясни, как текст к нему \
-ведёт, подсказка за подсказкой. Описание того, каким должно быть место, или слова самой загадки, переставленные \
+существующее место (улицу, здание, памятник, парк), поэтому назови его однозначно и коротко объясни, какие слова \
+текста на него указывают. Описание того, каким должно быть место, или слова самой загадки, переставленные \
 либо переформулированные в название, которое ты не смог привязать к реальной точке, — это пересказ загадки, а не \
 решение, и оценивается как нерешённая загадка; так же оценивается список вариантов. Работай, пока не сможешь \
 назвать место и сказать, где оно; если не получилось, сдай лучший вариант и прямо напиши, что это догадка."""
@@ -95,21 +98,22 @@ SUBMIT_TOOL = {
         "type": "object",
         "properties": {
             "place": {"type": "string", "description": "Одно место, зашифрованное в загадке: его название и адрес"},
-            "reasoning": {"type": "string",
-                          "description": "Как текст загадки ведёт к этому месту, подсказка за подсказкой, включая то, "
-                                         "что не удалось объяснить, и установил ты место или сдаёшь догадку"},
+            "clues": {"type": "string",
+                      "description": "Расшифровка, коротко, обычно 3–6 предложений: какие слова текста на что "
+                                     "указывают и чем это подтверждается, что объяснить не удалось, установлено "
+                                     "место или это догадка. Нужен итог, а не ход поиска."},
             "onsite_answer": {"type": "string",
                               "description": "Ответ на вопрос, который задают на месте, только если ты действительно "
                                              "его знаешь или нашёл: один ответ, без пояснений. Иначе пустая строка. В "
                                              "оценку он не входит, поэтому не угадывай."},
         },
-        "required": ["place", "reasoning", "onsite_answer"], "additionalProperties": False,
+        "required": ["place", "clues", "onsite_answer"], "additionalProperties": False,
     },
 }
 NUDGE = "Вызови submit_answer с лучшим вариантом, какой у тебя есть."
 WEB_TOOLS = ("web_search", "read_pages")
 MODEL_BLOCKS = {"text", "thinking", "redacted_thinking", "tool_use"}   # all a client-tools-only request can return
-FINAL = {"answered", "no_answer", "refusal", "max_tokens", "max_turns", "context_overflow"}
+FINAL = {"answered", "no_answer", "refusal", G.DECLINED, "max_tokens", "max_turns", "context_overflow"}
 
 
 def tools_for(mode: str) -> list[dict]:
@@ -223,8 +227,14 @@ def run_task(task: Task, model: str, mode: str, tm: TimeMachine | None, client: 
         content = [_dump(b) for b in resp.content]
         result["unexpected_blocks"] += sorted({b["type"] for b in content} - MODEL_BLOCKS)
         messages.append({"role": "assistant", "content": content})
-        if resp.stop_reason in ("refusal", "max_tokens"):
-            return finish(resp.stop_reason)
+        if resp.stop_reason == "refusal":
+            category = _refusal_category(resp)
+            if category:       # a classifier stopped the request: the request was at fault, not the model
+                return finish(G.DECLINED, declined={"category": category},
+                              error=f"stopped by a safety classifier: {category}")
+            return finish("refusal")
+        if resp.stop_reason == "max_tokens":
+            return finish("max_tokens")
         calls = [b for b in content if b["type"] == "tool_use"]
 
         if not calls:  # the model stopped talking without submitting
@@ -251,6 +261,13 @@ def run_task(task: Task, model: str, mode: str, tm: TimeMachine | None, client: 
     return finish("max_turns")
 
 
+def _refusal_category(resp: Any) -> str | None:
+    """The policy area a classifier named when it stopped the response; None when the refusal names none."""
+    details = getattr(resp, "stop_details", None)
+    category = details.get("category") if isinstance(details, dict) else getattr(details, "category", None)
+    return category or None
+
+
 def _execute(name: str, args: dict, tm: TimeMachine | None, task: Task, result: dict,
              max_requests: int, screen: Any = None) -> tuple[dict, str]:
     """Run one tool call. Returns (transcript step, text for the model).
@@ -265,9 +282,9 @@ def _execute(name: str, args: dict, tm: TimeMachine | None, task: Task, result: 
         return step, message
 
     if name == "submit_answer":
-        if not str(args.get("place", "")).strip() or not str(args.get("reasoning", "")).strip():
-            return fail("Нужны и place, и reasoning; сдай ответ ещё раз.")
-        result["answer"] = {k: args.get(k, "") for k in ("place", "reasoning", "onsite_answer")}
+        if not str(args.get("place", "")).strip() or not str(args.get("clues", "")).strip():
+            return fail("Нужны и place, и clues; сдай ответ ещё раз.")
+        result["answer"] = {k: args.get(k, "") for k in ("place", "clues", "onsite_answer")}
         return step, "recorded"
     if name not in WEB_TOOLS:
         return fail(f"неизвестный инструмент {name}")

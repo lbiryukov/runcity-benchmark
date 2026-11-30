@@ -211,7 +211,7 @@ def test_a_run_withholds_leaks_before_the_solver_sees_them(home, monkeypatch):
     out = s.call("read_pages", D, urls=["https://example.org/skver", "https://blog.example/kp"])
     assert {p["url"]: p["status"] for p in out} == {"https://example.org/skver": "ok",
                                                    "https://blog.example/kp": "not_in_your_search_results"}
-    s.call("submit_answer", D, place="сквер у дома 5", reasoning="ноты")
+    s.call("submit_answer", D, place="сквер у дома 5", clues="ноты")
     assert len(s.call("web_search", L, queries=["сквер"])) == 3            # the live arm is the leak baseline: untouched
 
     _, rows = finish_run(home, home / "none")

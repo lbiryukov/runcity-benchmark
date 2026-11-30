@@ -203,6 +203,17 @@ others' spend. Report the spend of such a group once, from the first `start` sna
    - If a subagent did not start or died for a reason that is not the model's (an error from the
      Agent tool, a usage limit, a crashed session), record it yourself:
      `rcbench sub-infra <id> "<what happened>"`. Do not leave it to count as an unsolved riddle.
+   - A solver that ends with `API Error: … safeguards flagged this message` (with
+     `Details: [reasoning_extraction]` or another category) was stopped by a safety classifier of
+     the API. That is neither the model failing nor the infrastructure. Record it with the error
+     text as it is: `rcbench sub-declined <id> "<the error text>"`. Do not start that id again and
+     do not record it with `sub-infra`: the same request ends the same way, and such a stop is
+     billed. Start no judge for it. If the command prints `PAUSED`, three solvers in a row were
+     stopped: start no more solvers in any arm, let the working ones finish, and tell the user that
+     the wording the solvers read has to change before the run goes on. Do not reword a solver's
+     prompt yourself to get past the classifier.
+   - A solver that was stopped mid-way and still submitted an answer needs nothing from you: it is
+     judged like any other, and `sub-finish` flags it from its transcript.
 
 6. **Judge each answer as soon as it is in.** Start a `riddle-judge` subagent (no `model`
    override: it is pinned to Opus) with the prompt `Номер дела: <id>`, in the background, the
@@ -265,7 +276,12 @@ rcbench sub-status
 ```
 
 record a usage snapshot with `--label start`, and carry on from the lists: finished ids are not
-solved or judged again. Transcripts of the earlier session are those a checkpoint brought into the
+solved or judged again. Ids under `declined` were stopped by a safety classifier and stay out of
+the queue. Once the solvers' instructions or tool descriptions have been changed, and only in a
+session started after the change (agents and tool servers load at session start),
+`rcbench sub-resume runs/<run> --retry-declined` puts back those whose wording is no longer the one
+they were stopped under. `rcbench sub-redo <id> "<reason>"` sets a finished attempt aside and puts
+its id back under `to_solve`; use it only when the user asks for an id to be solved again. Transcripts of the earlier session are those a checkpoint brought into the
 run; their time, tokens and flags are read from there. If the command notes that the code or the
 task files changed since the run started, tell the user: the remaining ids are then not strictly
 comparable with the finished ones. A run started before ids carried their run keeps its short ids
@@ -274,9 +290,11 @@ comparable with the finished ones. A run started before ids carried their run ke
 ## Reading the numbers
 
 - One line per model, effort and arm. `tasks` is the number of ids in the arm. `infra` of them
-  were not carried out (an infrastructure failure, a solver that never started) and `ungraded`
-  have an answer but no verdict yet; neither is counted for or against the model.
-  `graded = tasks − infra − ungraded`.
+  were not carried out (an infrastructure failure, a solver that never started), `declined` were
+  stopped by a safety classifier of the API before they answered, and `ungraded` have an answer
+  but no verdict yet; none of these is counted for or against the model.
+  `graded = tasks − infra − declined − ungraded`. A `declined` count above zero means the request
+  is at fault: report it with the category, it is not a property of the model's solving.
 - `place_correct` is the headline: the share of graded riddles where the solver identified the
   place the organisers encoded. The judge gives `correct` only to one specific place the solver
   committed to. An answer that gives the riddle back is `wrong`: a description of what the place
@@ -303,11 +321,12 @@ comparable with the finished ones. A run started before ids carried their run ke
   shows its text as it is today, and it may have been updated since. Read its results with the
   flags.
 - `canary` counts solvers that stated the on-site answer, which can only be read on the spot:
-  in the optional field for it, or in their own reasoning. In the closed arm that points at
+  in the optional field for it, or in their own clues. In the closed arm that points at
   memory, in a web arm at a page that carried it. `knows_answer` is the judge's own suspicion.
 - A `flagged` id had a page in the solver's results that mentions the game or is dated after the
-  web cutoff, a canary, a transcript with a tool or an id the subagent should not have used, or
-  a solver that ran on another model or effort than the run says. `score_clean` is
+  web cutoff, a canary, a transcript with a tool or an id the subagent should not have used, a
+  turn that a safety classifier stopped, an answer given under solver instructions that changed
+  after the run started, or a solver that ran on another model or effort than the run says. `score_clean` is
   `place_correct` without the flagged ids. Look at the flags before trusting an id. A foreign
   tool, a foreign id, or a web cutoff that is not at least a day before the game invalidates the
   id outright. Each row has `game_date` and `snapshot` (the day its web ended) to check by eye.

@@ -1,5 +1,5 @@
-"""rcbench scrape | run | report | html-report | review | sub-start | sub-status | sub-resume | sub-infra | sub-finish |
-slim-transcripts | check-perplexity"""
+"""rcbench scrape | run | report | html-report | review | sub-start | sub-status | sub-resume | sub-infra | sub-declined |
+sub-redo | sub-finish | slim-transcripts | check-perplexity"""
 from __future__ import annotations
 
 import argparse
@@ -297,6 +297,19 @@ def cmd_sub_start(a: argparse.Namespace) -> None:
     _print_ids("to_solve", run["solver_ids"])
 
 
+DECLINED_NOTE = ("declined ids were stopped by a safety classifier before they answered. They score nothing and are not "
+                 "run again under the same wording; once the solvers' instructions have changed, "
+                 "`rcbench sub-resume --retry-declined` puts them back under to_solve.")
+
+
+def _print_pause(state: dict) -> None:
+    if not state["paused"]:
+        return
+    print(f"PAUSED: {state['paused']}")
+    print(f"Start no more solvers{'' if state['paused_all_arms'] else ' on web arms'}. Tell the user, and continue "
+          f"with `rcbench sub-resume` once it is fixed.")
+
+
 def _print_ids(what: str, ids: list[str], agents: bool = True) -> None:
     from .subscription import solver_agent
     print(f"{what}: {len(ids)}")
@@ -317,14 +330,15 @@ def cmd_sub_status(a: argparse.Namespace) -> None:
         state = status(a.home, _run_dir(a))
     except (ToolError, ValueError) as e:
         raise SystemExit(str(e))
-    if state["paused"]:
-        print(f"PAUSED: {state['paused']}")
-        print("Start no more solvers on web arms. Tell the user, and continue with `rcbench sub-resume` once it is fixed.")
+    _print_pause(state)
     _print_ids("to_solve", state["to_solve"])
     _print_ids("to_retry", state["to_retry"])
     _print_ids("to_judge", state["to_judge"], agents=False)
     if state["to_retry"]:
         print("to_retry ids were cut short by infrastructure failures; `rcbench sub-resume` puts them back under to_solve.")
+    if state["declined"]:
+        _print_ids("declined", state["declined"], agents=False)
+        print(DECLINED_NOTE)
     _print_usage(a.home, _run_dir(a))
 
 
@@ -360,13 +374,23 @@ def cmd_sub_usage(a: argparse.Namespace) -> None:
 def cmd_sub_resume(a: argparse.Namespace) -> None:
     from .subscription import resume_run, status
     try:
-        run = resume_run(a.home, a.run_dir, a.quota)
+        run = resume_run(a.home, a.run_dir, a.quota, a.retry_declined)
     except (ValueError, PauseRun) as e:
         raise SystemExit(f"not resumed: {e}")
     last = run["resumes"][-1]
     print(f"run {run['run_dir']} resumed; {len(last['retried'])} interrupted ids are back in the queue"
           + ("; NOTE: the code changed since the run started" if last["code_changed"] else "")
           + ("; NOTE: the task files changed since the run started" if last["tasks_changed"] else ""))
+    if last["wording_changed"]:
+        print("NOTE: the solvers' instructions or tool descriptions changed since the run started. Ids answered from "
+              "now on are flagged as answered under another wording; compare them with the earlier ones with that in mind.")
+    if last["retried_declined"]:
+        print(f"{len(last['retried_declined'])} ids stopped by a safety classifier are back in the queue: the wording "
+              f"the solvers read is no longer the one they were stopped under.")
+    if last["declined_kept"]:
+        print(f"{len(last['declined_kept'])} ids stopped by a safety classifier stay out of the queue"
+              + (": the wording the solvers read has not changed since, and the same request ends the same way."
+                 if a.retry_declined else "; --retry-declined puts them back once the wording has changed."))
     if run.get("effort"):
         print(f"Start every solver with model {run['model']} and effort {run['effort']}.")
     state = status(a.home)
@@ -381,6 +405,26 @@ def cmd_sub_infra(a: argparse.Namespace) -> None:
     except Exception as e:
         raise SystemExit(f"not marked: {e}")
     print(f"{a.solver_id}: marked as an infrastructure failure; it scores nothing and `rcbench sub-resume` runs it again")
+
+
+def cmd_sub_declined(a: argparse.Namespace) -> None:
+    from .subscription import mark_declined
+    try:
+        state = mark_declined(a.home, a.solver_id, a.reason)
+    except Exception as e:
+        raise SystemExit(f"not marked: {e}")
+    print(f"{a.solver_id}: marked as stopped by a safety classifier; it scores nothing and is not run again under "
+          f"the same wording. Do not start it again and do not mark it with sub-infra.")
+    _print_pause(state)
+
+
+def cmd_sub_redo(a: argparse.Namespace) -> None:
+    from .subscription import redo
+    try:
+        redo(a.home, a.solver_id, a.reason)
+    except Exception as e:
+        raise SystemExit(f"not put back: {e}")
+    print(f"{a.solver_id}: its attempt is set aside under retries/ and the id is back under to_solve")
 
 
 def cmd_sub_finish(a: argparse.Namespace) -> None:
@@ -403,6 +447,8 @@ def cmd_sub_finish(a: argparse.Namespace) -> None:
     left = {k: len(state[k]) for k in ("to_solve", "to_retry", "to_judge") if state[k]}
     if state["paused"] or left:
         print(f"NOT COMPLETE: {'paused: ' + state['paused'] + '; ' if state['paused'] else ''}still open: {left or 'nothing'}")
+    if state["declined"]:
+        print(f"declined: {len(state['declined'])}. {DECLINED_NOTE}")
     print(f"-> {path}")
     _print_usage(a.home, _run_dir(a))
     _print_summary(rows)
@@ -544,11 +590,22 @@ def main() -> None:
     sr = sub.add_parser("sub-resume", help="subscription mode: continue a paused, crashed or earlier run")
     sr.add_argument("run_dir", nargs="?", type=Path, help="run directory, e.g. runs/<run>; default: the open run")
     sr.add_argument("--quota", type=int, help="the account's Time Machine limit per API, if it was raised")
+    sr.add_argument("--retry-declined", action="store_true",
+                    help="also put back the ids a safety classifier stopped, those whose wording has changed since")
     sr.set_defaults(func=cmd_sub_resume)
     si = sub.add_parser("sub-infra", help="subscription mode: record that a solver died for reasons that are not the model's")
     si.add_argument("solver_id")
     si.add_argument("reason")
     si.set_defaults(func=cmd_sub_infra)
+    sd = sub.add_parser("sub-declined",
+                        help="subscription mode: record that a safety classifier stopped a solver before it answered")
+    sd.add_argument("solver_id")
+    sd.add_argument("reason", help="the error the subagent ended with, as it is; the category is read from it")
+    sd.set_defaults(func=cmd_sub_declined)
+    sx = sub.add_parser("sub-redo", help="subscription mode: set a finished attempt aside and solve the id again")
+    sx.add_argument("solver_id")
+    sx.add_argument("reason", help="why the attempt does not stand, e.g. a safety classifier stopped it mid-way")
+    sx.set_defaults(func=cmd_sub_redo)
     su = sub.add_parser("sub-usage", help="subscription mode: record the account's 5-hour and weekly usage for a run")
     su.add_argument("payload", nargs="?", help="JSON of a rate_limit_event (or its unifiedWindows); '-' or none: stdin")
     su.add_argument("--run", dest="run_dir", type=Path,
@@ -560,7 +617,7 @@ def main() -> None:
     sf = sub.add_parser("sub-finish", help="subscription mode: collect a run into results.jsonl")
     sf.add_argument("run_dir", nargs="?", type=Path, help="run directory; default: the run last opened or resumed")
     sf.set_defaults(func=cmd_sub_finish)
-    for sp in (ss, st, sr, si, su, sf):
+    for sp in (ss, st, sr, si, sd, sx, su, sf):
         sp.add_argument("--home", type=Path, default=Path.cwd(), help="repository root (where data/ and runs/ live)")
     for sp in (st, sf):
         sp.add_argument("--transcripts", type=Path,
