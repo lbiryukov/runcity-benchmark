@@ -262,7 +262,7 @@
     "needs an external page": 1
   },
   "notes": [],
-  "updated_at": "2026-11-30T07:03:57+00:00",
+  "updated_at": "2026-11-30T07:05:08+00:00",
   "usage": {
     "five_hour": {
       "spent_pct": 187.0,
@@ -343,6 +343,19 @@
         "20261129-160216-sub-opus/dated/2026/cp721",
         "20261129-160216-sub-opus/dated/2026/cp726",
         "20261129-160216-sub-opus/dated/2026/cp763"
+      ],
+      "code_changed": true,
+      "tasks_changed": []
+    },
+    {
+      "at": "2026-11-30T07:05:08+00:00",
+      "code": {
+        "git_commit": "0d072d1cb3a00b57a67fdc2fa9cf96e85afd73f6",
+        "git_branch": "claude/blissful-meitner-bwj9nw",
+        "git_dirty": true
+      },
+      "retried": [
+        "20261129-160216-sub-opus/dated/2026/cp767"
       ],
       "code_changed": true,
       "tasks_changed": []
