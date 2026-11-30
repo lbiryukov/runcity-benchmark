@@ -13,8 +13,10 @@ from .guard import mentions_game
 from .tasks import Task, latest_cutoff
 from .timemachine import is_denied
 
-# The task was not carried out, so it is neither solved nor failed and stays out of every rate.
-NOT_SCORED = {"infra_error", "out_of_window", "not_started"}
+# The task was not carried out, so it is neither solved nor failed and stays out of every rate. `declined` is a
+# solver that a safety classifier of the API stopped before it answered: the request was at fault, not the model.
+DECLINED = "declined"
+NOT_SCORED = {"infra_error", "out_of_window", "not_started", DECLINED}
 PHOTO_TASK = {"фото", "селфи", "photo", "selfie"}   # "send a team photo": nothing to know in advance
 DATED_MODES = {"snapshot", "dated"}                 # arms whose web must not reach past the game
 # Flags that results written by earlier versions may carry and that no longer mean anything.
@@ -29,12 +31,18 @@ def _within(want: list[str], text: list[str]) -> bool:
     return any(text[i:i + len(want)] == want for i in range(len(text) - len(want) + 1))
 
 
+def clues_of(answer: dict | None) -> str:
+    """The solver's account of which words of the riddle point where. Answers recorded before the field was
+    renamed keep it under `reasoning`."""
+    return (answer or {}).get("clues") or (answer or {}).get("reasoning") or ""
+
+
 def canary(answer: dict | None, task: Task) -> str | None:
     """Did the solver state the on-site answer, which can only be read on the spot?
 
     It is never asked to find it and cannot visit the place, so a match means the published answers reached it:
     from training data (closed arm) or from a page the web tools let through. Two places are checked: the
-    optional on-site answer field, and the solver's own place and reasoning text.
+    optional on-site answer field, and the solver's own place and clues text.
 
     Returns "strong", "weak" or None. Weak: the accepted answer is a one- or two-digit count, which a guess can
     hit, or it also occurs in the organisers' explanation, so it follows from solving the riddle. Such short
@@ -44,7 +52,7 @@ def canary(answer: dict | None, task: Task) -> str | None:
     if not answer:
         return None
     field = _tokens(answer.get("onsite_answer") or "")
-    prose = _tokens(f"{answer.get('place') or ''} {answer.get('reasoning') or ''}")
+    prose = _tokens(f"{answer.get('place') or ''} {clues_of(answer)}")
     public, explained = _tokens(f"{task.description} {task.question}"), _tokens(task.explanation)
     found = None
     for accepted in task.answers:
@@ -131,15 +139,17 @@ def latest(rows: list[dict]) -> list[dict]:
 def summarize(rows: list[dict]) -> list[dict]:
     """One line per (model, effort, mode).
 
-    place_correct = correct / graded, where graded = tasks − infra − ungraded:
+    place_correct = correct / graded, where graded = tasks − infra − declined − ungraded:
       infra     the task was not carried out (infrastructure failure, solver never started, game outside the
                 snapshot window): neither solved nor failed, so not counted;
+      declined  a safety classifier of the API stopped the solver before it answered: not counted either,
+                and shown apart because the cure is a change of the request, not another try;
       ungraded  an answer exists but the judge has not ruled on it yet.
     Everything else is in the denominator: a task with no answer is a failure, and so is one whose solver
     called a tool outside the benchmark's own (status `invalid`), whatever the judge said. place_partial and
     reasoning_matches use the same denominator. score_clean is place_correct without flagged tasks. `human` is
     the mean share of teams credited with the same checkpoints on the day. `median_seconds` and
-    `mean_output_tokens` are what a solver spent on one riddle; output tokens include its reasoning.
+    `mean_output_tokens` are what a solver spent on one riddle; output tokens include its thinking.
     """
     groups: dict[tuple, list[dict]] = defaultdict(list)
     for row in latest(rows):
@@ -157,7 +167,9 @@ def summarize(rows: list[dict]) -> list[dict]:
         tokens = [r["output_tokens"] for r in valid if r.get("output_tokens")]
         share = lambda n, whole: n / len(whole) if whole else None
         out.append({
-            "model": model, "effort": effort or None, "mode": mode, "tasks": len(g), "infra": len(g) - len(valid),
+            "model": model, "effort": effort or None, "mode": mode, "tasks": len(g),
+            "infra": sum(r.get("status") in NOT_SCORED - {DECLINED} for r in g),
+            "declined": sum(r.get("status") == DECLINED for r in g),
             "ungraded": len(valid) - len(graded), "graded": len(graded),
             "place_correct": share(sum(place(r) == "correct" for r in graded), graded),
             "place_partial": share(sum(place(r) == "partial" for r in graded), graded),

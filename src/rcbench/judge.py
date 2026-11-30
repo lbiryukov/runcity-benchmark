@@ -19,6 +19,7 @@ from typing import Any
 import anthropic
 
 from .errors import ContextOverflow, InfraError, call_claude
+from .grade import clues_of
 from .tasks import Task
 
 PLACE_VERDICTS = ("correct", "partial", "wrong")
@@ -170,7 +171,7 @@ def build_case(case_id: str, task: Task, answer: dict, had_web: bool, web_trail:
         "case_id": case_id, "game": task.event_title, "city": task.city, "solver_had_web": had_web,
         "checkpoint_text": task.description, "on_site_question": task.question,
         "key": {"organisers_explanation": task.explanation, "on_site_answers": task.answers},
-        "solver": {"place": answer.get("place", ""), "reasoning": answer.get("reasoning", ""),
+        "solver": {"place": answer.get("place", ""), "clues": clues_of(answer),
                    "on_site_answer": answer.get("onsite_answer") or None, "web_trail": web_trail},
     }
 

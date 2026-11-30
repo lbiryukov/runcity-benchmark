@@ -60,7 +60,7 @@ def test_a_run_records_what_produced_it(env):
     assert all(r["verdict"]["place"] == "correct" and r["config_sha"] and r["run_id"] == manifest["run_id"] for r in rows)
     assert rows[0]["human_rate"] == 0.75 and rows[0]["game_age_days"] == 40
     assert rows[0]["effort"] == "low" and rows[0]["seconds"] >= 0 and rows[0]["output_tokens"] == 5
-    assert "distance_m" not in rows[0] and set(rows[0]["answer"]) == {"place", "reasoning", "onsite_answer"}
+    assert "distance_m" not in rows[0] and set(rows[0]["answer"]) == {"place", "clues", "onsite_answer"}
     for folder in ("conversations", "judge"):
         assert sorted(p.name for p in (env.run_dir() / folder).iterdir()) == ["x2026__cp700.json", "x2026__cp701.json"]
     assert "the game left" not in env.notes[-1] and "completed" in env.notes[-1]
