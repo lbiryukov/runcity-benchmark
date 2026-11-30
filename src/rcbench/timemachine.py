@@ -50,6 +50,7 @@ except ImportError:      # Windows: no file lock, so run one session at a time t
     fcntl = None
 
 from .errors import InfraError, PauseRun
+from .manifest import write_whole
 
 MAX_QUERIES = 5
 MAX_AGE = timedelta(days=365)
@@ -213,7 +214,7 @@ class TimeMachine:
         self.last_from_cache = False
         path.parent.mkdir(parents=True, exist_ok=True)
         entry = {"request": request, "stored_at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "result": result}
-        path.write_text(json.dumps(entry, ensure_ascii=False), encoding="utf-8")
+        write_whole(path, json.dumps(entry, ensure_ascii=False))   # another solver may be reading this very entry
         return result
 
     @property

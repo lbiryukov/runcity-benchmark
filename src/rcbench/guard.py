@@ -43,6 +43,7 @@ from pathlib import Path
 from typing import Any
 
 from .errors import InfraError, PauseRun
+from .manifest import write_whole
 from .tasks import Task
 from .timemachine import is_open
 
@@ -276,10 +277,10 @@ def screen(task: Task, tool: str, items: list[dict], mode: str, cache_dir: Path 
             leak, reason = bool(answers[n].get("leak")), str(answers[n].get("reason") or "")
             if path:
                 path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_text(json.dumps({"leak": leak, "reason": reason, "url": item.get("url"), "task": task.id,
-                                            "model": model, "version": VERSION,
-                                            "at": datetime.now(timezone.utc).isoformat(timespec="seconds")},
-                                           ensure_ascii=False), encoding="utf-8")
+                write_whole(path, json.dumps({"leak": leak, "reason": reason, "url": item.get("url"), "task": task.id,
+                                              "model": model, "version": VERSION,
+                                              "at": datetime.now(timezone.utc).isoformat(timespec="seconds")},
+                                             ensure_ascii=False))
             if leak:
                 verdicts[i] = ("model", reason)
         batch, size = [], 0
