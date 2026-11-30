@@ -262,7 +262,7 @@
     "needs an external page": 1
   },
   "notes": [],
-  "updated_at": "2026-11-30T08:18:10+00:00",
+  "updated_at": "2026-11-30T08:19:54+00:00",
   "usage": {
     "five_hour": {
       "spent_pct": 210.0,
@@ -280,5 +280,28 @@
       "five_hour": 23.0,
       "seven_day": 95.0
     }
-  }
+  },
+  "resumes": [
+    {
+      "at": "2026-11-30T08:19:50+00:00",
+      "code": {
+        "git_commit": "2ff25af9fdbdb0e51ea736c47a7d0570d7b5c915",
+        "git_branch": "claude/blissful-meitner-bwj9nw",
+        "git_dirty": true
+      },
+      "retried": [
+        "20261129-160220-sub-fable/closed/2026/cp702",
+        "20261129-160220-sub-fable/closed/2026/cp705",
+        "20261129-160220-sub-fable/closed/2026/cp708",
+        "20261129-160220-sub-fable/closed/2026/cp710",
+        "20261129-160220-sub-fable/closed/2026/cp711"
+      ],
+      "retried_declined": [],
+      "declined_kept": [],
+      "wording": "c3a54d3a6cee",
+      "wording_changed": true,
+      "code_changed": true,
+      "tasks_changed": []
+    }
+  ]
 }
