@@ -24,8 +24,8 @@ def use(name, **inp):
     return NS(type="tool_use", id=f"id_{name}", name=name, input=inp)
 
 
-def submit(place="Выдуманный мост", onsite_answer="", reasoning="мост из загадки"):
-    return use("submit_answer", place=place, reasoning=reasoning, onsite_answer=onsite_answer)
+def submit(place="Выдуманный мост", onsite_answer="", clues="мост из загадки"):
+    return use("submit_answer", place=place, clues=clues, onsite_answer=onsite_answer)
 
 
 def reply(stop, content):

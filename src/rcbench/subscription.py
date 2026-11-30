@@ -30,10 +30,18 @@ Time Machine requests, which belongs to the account. A run that stopped, for
 whatever reason, is continued from its directory (`rcbench sub-resume`), and what
 was done is not done again.
 
-Three things are kept apart from "the solver failed":
+Four things are kept apart from "the solver failed":
 - an infrastructure failure of the web tools interrupts the id; it is run again later and scores nothing;
 - a spent budget or a rejected key pauses the whole run and notifies the operator;
-- a subagent that never started is `not_started`.
+- a subagent that never started is `not_started`;
+- a solver that a safety classifier of the API stopped before it answered is `declined`. It scores nothing
+  and is not run again as it is: the same request meets the same classifier, and such a stop is billed. It
+  goes back in the queue only once the wording the solvers read has changed (`sub-resume --retry-declined`).
+
+The classifier that has stopped solvers here is `reasoning_extraction`, which reads a request for the model's
+reasoning in its output as an attempt to extract it; the documentation names a `reasoning` field in a tool
+input among the usual causes. So a solver is asked for `clues`, a short account of which words of the riddle
+point where, and nothing a solver reads asks it to write its thinking down.
 """
 from __future__ import annotations
 
@@ -84,8 +92,11 @@ NO_WEB = "У этой задачи нет доступа в интернет. С
 NO_CALLS_LEFT = "Веб-вызовы для этой задачи закончились. Сдай лучший ответ, какой можешь."
 NOTHING_TO_JUDGE = "По этому номеру ответ не сдан; судить нечего."
 INTERRUPTED_BEFORE_PAUSE = 3   # this many ids interrupted and waiting means the web is down, not one request
-PROMPT_FILES = (".claude/agents/riddle-solver.md", ".claude/agents/riddle-solver-offline.md",
-                ".claude/agents/riddle-judge.md", ".claude/skills/run-benchmark/SKILL.md")
+DECLINED_BEFORE_PAUSE = 3      # this many solvers in a row stopped by a classifier means the wording, not the riddle
+SOLVER_PROMPT_FILES = (".claude/agents/riddle-solver.md", ".claude/agents/riddle-solver-offline.md")
+PROMPT_FILES = (*SOLVER_PROMPT_FILES, ".claude/agents/riddle-judge.md", ".claude/skills/run-benchmark/SKILL.md")
+# The categories a classifier stop can name, as the API documents them; read from the error text a subagent ends with.
+CLASSIFIER_CATEGORY = re.compile(r"\b(reasoning_extraction|frontier_llm|general_harms|cyber|bio)\b")
 
 
 class ToolError(Exception):
@@ -105,6 +116,17 @@ def _prompts(home: Path) -> dict:
         pass
     return {"files": files, "launch": dict(trace.PROMPT), "tools": tools, "judge_rubric": RUBRIC,
             "guard": {"prompt": guard.PROMPT, "version": guard.VERSION, "effort": guard.EFFORT}}
+
+
+def solver_wording(prompts: dict) -> str:
+    """Short id of everything a solver reads from the harness: its instructions and its tools' descriptions.
+
+    A classifier stop depends on this text, so a stopped id records it, and the id is run again only under
+    another one. An answer records it too: answers of one run given under different wordings are told apart.
+    """
+    files, tools = prompts.get("files") or {}, prompts.get("tools") or {}
+    return M.fingerprint({name: files.get(name) for name in SOLVER_PROMPT_FILES},
+                         {name: text for name, text in tools.items() if name.startswith("rcbench.")})
 
 
 def split_id(solver_id: str) -> tuple[str | None, str, str]:
@@ -253,14 +275,18 @@ class Session:
         """This id was cut short by something that is not the solver's doing; it will be run again."""
         self._store(run, "interrupted", solver_id, {"reason": reason, "at": M.now()})
 
-    def pause(self, run: dict, reason: str) -> None:
-        """Stop handing out web access until a person has dealt with the cause, and tell them."""
+    def pause(self, run: dict, reason: str, soft: bool = False) -> None:
+        """Stop handing out web access until a person has dealt with the cause, and tell them.
+
+        A soft pause only tells the orchestrator to start no more solvers: the tools go on serving the
+        solvers already at work, which have done nothing to be cut short for. A hard pause replaces a soft one.
+        """
         with self._pausing:                       # two solvers can hit the same wall at the same moment
             run_dir = self.home / run["run_dir"]
             now = json.loads((run_dir / "run.json").read_text(encoding="utf-8")) if (run_dir / "run.json").exists() else run
-            if now.get("pause"):
+            if now.get("pause") and (soft or not now["pause"].get("soft")):
                 return
-            now.update(status="paused", pause={"reason": reason, "at": M.now()})
+            now.update(status="paused", pause={"reason": reason, "at": M.now(), **({"soft": True} if soft else {})})
             M.write(run_dir, now)
         M.notify(os.environ.get("RCBENCH_NOTIFY_URL"),
                  f"rcbench run {run.get('run_id', run['run_dir'])} is paused: {reason}. "
@@ -271,7 +297,7 @@ class Session:
     def call(self, tool: str, solver_id: str, **args):
         """Run one solver tool call and log it, whether it succeeds or fails."""
         run, arm, task = self.locate(solver_id)
-        if run.get("pause") and arm != "closed" and tool != "submit_answer":
+        if run.get("pause") and not run["pause"].get("soft") and arm != "closed" and tool != "submit_answer":
             # A solver turned away at the door has not started the task; one caught mid-way is interrupted.
             if self.calls(run, solver_id) and not self.stored(run, "answers", solver_id):
                 self.interrupt(run, solver_id, f"the run was paused: {run['pause']['reason']}")
@@ -374,17 +400,18 @@ class Session:
     def _read_pages(self, run: dict, solver_id: str, arm: str, task: Task, urls: list[str]) -> list[dict]:
         return self._web(run, solver_id, arm, task, "read_pages", urls=urls)
 
-    def _submit_answer(self, run: dict, solver_id: str, arm: str, task: Task, place: str, reasoning: str,
+    def _submit_answer(self, run: dict, solver_id: str, arm: str, task: Task, place: str, clues: str,
                        onsite_answer: str = "") -> str:
         if self.stored(run, "interrupted", solver_id):
             raise ToolError("Эта задача прервана из-за сбоя инфраструктуры и будет запущена заново. "
                             "Ответ не записан.")
         if self.stored(run, "answers", solver_id):
             raise ToolError("Ответ на эту задачу уже записан.")
-        if not place.strip() or not reasoning.strip():
-            raise ToolError("Нужны и place, и reasoning; сдай ответ ещё раз.")
-        self._store(run, "answers", solver_id, {"place": place, "reasoning": reasoning,
-                                                "onsite_answer": (onsite_answer or "").strip(), "at": M.now()})
+        if not place.strip() or not clues.strip():
+            raise ToolError("Нужны и place, и clues; сдай ответ ещё раз.")
+        self._store(run, "answers", solver_id, {"place": place, "clues": clues,
+                                                "onsite_answer": (onsite_answer or "").strip(), "at": M.now(),
+                                                "wording": solver_wording(_prompts(self.home))})
         return "recorded"
 
     # --- judge tools -----------------------------------------------------------------------
@@ -434,12 +461,17 @@ def status(home: Path, run_dir: Path | None = None) -> dict:
     session, run = _open(home, run_dir)
     interrupted = [i for i in run["solver_ids"] if session.stored(run, "interrupted", i)]
     answered = [i for i in run["solver_ids"] if session.stored(run, "answers", i)]
+    declined = [i for i in run["solver_ids"] if session.stored(run, "declined", i) and i not in interrupted]
     return {"paused": (run.get("pause") or {}).get("reason"),
+            "paused_all_arms": bool((run.get("pause") or {}).get("soft")),
             # whether an id was started is asked of the file, not of its records: a log that cannot be read
             # must not take the status of the whole run down with it
-            "to_solve": [i for i in run["solver_ids"] if not session.started(run, i) and i not in interrupted],
+            "to_solve": [i for i in run["solver_ids"]
+                         if not session.started(run, i) and i not in interrupted and i not in declined],
             "to_retry": interrupted,
-            "to_judge": [i for i in answered if not session.stored(run, "verdicts", i)]}
+            "to_judge": [i for i in answered if not session.stored(run, "verdicts", i)],
+            # stopped by a safety classifier before an answer: not solved again under the same wording
+            "declined": declined}
 
 
 def solver_agent(solver_id: str) -> str:
@@ -456,12 +488,91 @@ def mark_infra(home: Path, solver_id: str, reason: str) -> None:
     session.interrupt(run, solver_id, reason)
 
 
-def resume_run(home: Path, run_dir: Path | None = None, quota: int | None = None) -> dict:
+def mark_declined(home: Path, solver_id: str, reason: str) -> dict:
+    """The orchestrator's way to say a safety classifier of the API stopped a solver before it answered.
+
+    The id scores nothing and stays out of the queue: the same request would meet the same classifier, and
+    such a stop is billed. Several in a row mean the wording is at fault and not one riddle, so the run is
+    paused for a person to change it. Returns the run's status.
+    """
+    session = Session(home)
+    run, _, _ = session.locate(solver_id)
+    if session.stored(run, "answers", solver_id):
+        raise ValueError(f"{solver_id} has a recorded answer; a solver that went on to answer is not declined")
+    found = CLASSIFIER_CATEGORY.search(reason)
+    session._store(run, "declined", solver_id, {"kind": "declined", "reason": reason, "at": M.now(),
+                                               "category": found.group(1) if found else None,
+                                               "wording": solver_wording(_prompts(home))})
+    streak = _declined_in_a_row(session, run)
+    if streak >= DECLINED_BEFORE_PAUSE:
+        session.pause(run, f"{streak} solvers in a row were stopped by a safety classifier, last: {reason}. Another "
+                           f"try with the same request ends the same way: the wording the solvers read has to change",
+                      soft=True)
+    return status(home, Path(run["run_dir"]))
+
+
+def _declined_in_a_row(session: Session, run: dict) -> int:
+    """How many of the run's latest solver outcomes, answers and classifier stops taken together, are stops."""
+    outcomes = []
+    for solver_id in run["solver_ids"]:
+        for kind in ("answers", "declined"):
+            record = session.stored(run, kind, solver_id)
+            if record:
+                outcomes.append((record.get("at") or "", kind))
+    streak = 0
+    for _, kind in sorted(outcomes, reverse=True):
+        if kind != "declined":
+            break
+        streak += 1
+    return streak
+
+
+def _set_aside(session: Session, run: dict, solver_id: str, record: Path | dict) -> None:
+    """Move an attempt out of the way so that the id starts over: its calls, its answer and verdict if it got
+    that far, its transcripts, and the record of why it does not stand, all under `retries/` with the number
+    of the attempt."""
+    archive = session.home / run["run_dir"] / "retries"
+    archive.mkdir(exist_ok=True)
+    stem = local_name(solver_id)
+    earlier = [int(m.group(1)) for p in archive.iterdir() if (m := re.fullmatch(re.escape(stem) + r"\.(\d+)\..+", p.name))]
+    n = max(earlier, default=0) + 1
+    moves = [(session._path(run, "calls", solver_id), "jsonl"), (session._path(run, "answers", solver_id), "answer.json"),
+             (session._path(run, "verdicts", solver_id), "verdict.json")]
+    moves += [(session.home / run["run_dir"] / "transcripts" / f"{role}_{stem}.jsonl", f"{role}.jsonl")
+              for role in ("solver", "judge")]
+    for path, suffix in moves:
+        if path.exists():
+            path.replace(archive / f"{stem}.{n}.{suffix}")
+    if isinstance(record, Path):
+        record.replace(archive / f"{stem}.{n}.json")
+    else:
+        M.write_whole(archive / f"{stem}.{n}.json", json.dumps(record, ensure_ascii=False))
+
+
+def redo(home: Path, solver_id: str, reason: str) -> None:
+    """Set a finished attempt aside and put its id back in the queue: the operator's decision that the attempt
+    does not stand, for example an answer given after a safety classifier had stopped the solver mid-way."""
+    session = Session(home)
+    run, _, _ = session.locate(solver_id)
+    if not session.started(run, solver_id):
+        raise ValueError(f"{solver_id} has no attempt to set aside")
+    for kind in ("interrupted", "declined"):
+        marker = session._path(run, kind, solver_id)
+        if marker.exists():
+            marker.unlink()         # the record written below says why the attempt was set aside
+    _set_aside(session, run, solver_id, {"kind": "redo", "reason": reason, "at": M.now(),
+                                         "wording": solver_wording(_prompts(home))})
+
+
+def resume_run(home: Path, run_dir: Path | None = None, quota: int | None = None,
+               retry_declined: bool = False) -> dict:
     """Continue a run: make it the command line's run again, lift the pause, and put interrupted ids back in
     the queue.
 
     An interrupted id starts over with a fresh solver; its earlier calls are kept under `retries/`, and what
-    it already searched is served from the cache without spending quota.
+    it already searched is served from the cache without spending quota. An id stopped by a safety classifier
+    stays where it is unless `retry_declined`, and even then goes back only if the wording the solvers read
+    is no longer the one it was stopped under.
     """
     if run_dir is not None:
         if not (home / run_dir / "run.json").exists():
@@ -477,22 +588,25 @@ def resume_run(home: Path, run_dir: Path | None = None, quota: int | None = None
             raise PauseRun(f"the Time Machine budget is still spent ({run['quota']} requests per API); "
                            f"pass --quota with the account's new limit once it is raised")
     code = M.code_version()
-    retried = []
+    wording = solver_wording(_prompts(home))
+    retried, retried_declined, declined_kept = [], [], []
     for solver_id in run["solver_ids"]:
+        declined = session.stored(run, "declined", solver_id)
+        if declined and (not retry_declined or declined.get("wording") == wording):
+            declined_kept.append(solver_id)
+        elif declined:
+            _set_aside(session, run, solver_id, session._path(run, "declined", solver_id))
+            retried_declined.append(solver_id)
         marker = session._path(run, "interrupted", solver_id)
-        if not marker.exists():
-            continue
-        calls = session._path(run, "calls", solver_id)
-        archive = home / run["run_dir"] / "retries"
-        archive.mkdir(exist_ok=True)
-        n = len(list(archive.glob(f"{marker.stem}.*.jsonl"))) + 1
-        if calls.exists():
-            calls.replace(archive / f"{marker.stem}.{n}.jsonl")
-        marker.replace(archive / f"{marker.stem}.{n}.json")
-        retried.append(solver_id)
+        if marker.exists():
+            _set_aside(session, run, solver_id, marker)
+            retried.append(solver_id)
     files = (run.get("tasks") or {}).get("files") or {}
     tasks_changed = sorted(f for f, sha in files.items() if not Path(f).exists() or M.sha256_file(Path(f)) != sha)
     run.setdefault("resumes", []).append({"at": M.now(), "code": code, "retried": retried,
+                                          "retried_declined": retried_declined, "declined_kept": declined_kept,
+                                          "wording": wording,
+                                          "wording_changed": "prompts" in run and wording != solver_wording(run["prompts"]),
                                           "code_changed": code["git_commit"] != (run.get("code") or {}).get("git_commit"),
                                           "tasks_changed": tasks_changed})
     run["status"] = "running"
@@ -551,6 +665,7 @@ def finish_run(home: Path, transcripts_root: Path | None = None, run_dir: Path |
     session, run = _open(home, run_dir)
     run_dir = home / run["run_dir"]
     effort = run.get("effort")
+    started_under = solver_wording(run["prompts"]) if run.get("prompts") else None
     traces = trace.collect(run_dir, {i: local_name(i) for i in run["solver_ids"]},
                            transcripts_root or Path.home() / ".claude" / "projects",
                            run.get("started_at", 0.0), run["model"], effort, full_transcripts)
@@ -561,11 +676,14 @@ def finish_run(home: Path, transcripts_root: Path | None = None, run_dir: Path |
         answer = session.stored(run, "answers", solver_id)
         verdict = session.stored(run, "verdicts", solver_id)
         interrupted = session.stored(run, "interrupted", solver_id)
+        declined = session.stored(run, "declined", solver_id)
         ok = lambda tool: sum(1 for c in calls if c["tool"] == tool and not c["error"])  # noqa: E731
         if interrupted:
             state = "infra_error"
         elif answer:
             state = "judged" if verdict else "answered"
+        elif declined:
+            state = G.DECLINED
         else:
             state = "no_answer" if calls else "not_started"
         solver = traces[solver_id]["solver"] or {}
@@ -589,8 +707,16 @@ def finish_run(home: Path, transcripts_root: Path | None = None, run_dir: Path |
                "human_rate": task.human_rate, "human_taken": task.human_taken, "human_teams": task.human_teams}
         if interrupted:
             row["error"] = interrupted["reason"]
+        elif state == G.DECLINED:
+            row["error"] = declined["reason"]
+            row["declined"] = {k: declined.get(k) for k in ("category", "wording", "at")}
         row.update(G.grade(row, task))
         row["flags"] = G.audit(row, task) + traces[solver_id]["flags"]
+        # Answers of one run are comparable when the solvers read the same instructions. An id solved again
+        # after the wording changed says so; an answer from before the wording was recorded says nothing.
+        if answer and answer.get("wording") and started_under and answer["wording"] != started_under:
+            row["flags"].append(f"answered under solver instructions changed since the run started "
+                                f"({started_under} -> {answer['wording']})")
         if any(flag.startswith(("solver called a tool outside", "solver used an id that is not its own",
                                 "the web cutoff"))
                for flag in row["flags"]):

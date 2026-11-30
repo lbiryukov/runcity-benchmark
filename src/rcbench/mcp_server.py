@@ -70,18 +70,19 @@ def read_pages(task_id: str, urls: list[str]) -> list[dict]:
 
 
 @server.tool()
-def submit_answer(task_id: str, place: str, reasoning: str, onsite_answer: str = "") -> str:
+def submit_answer(task_id: str, place: str, clues: str, onsite_answer: str = "") -> str:
     """Сдать окончательный ответ, один раз.
 
     place: одно место, зашифрованное в загадке, названное так, чтобы его нельзя было спутать с другим:
         название места, улица и дом или перекрёсток, ориентир.
-    reasoning: как текст КП ведёт к этому месту, подсказка за подсказкой, включая то, что не удалось
-        объяснить. Прямо скажи, установил ты место или сдаёшь догадку. Оценивается вместе с местом.
+    clues: расшифровка, коротко, обычно 3–6 предложений: какие слова текста КП на что указывают и чем
+        это подтверждается, что объяснить не удалось, установлено место или это догадка. Нужен итог,
+        а не ход поиска. Оценивается вместе с местом.
     onsite_answer: ответ на вопрос, который задают на месте, только если ты действительно его знаешь
         или нашёл: один ответ, без пояснений. Иначе не заполняй. В оценку он не входит, поэтому не
         угадывай.
     """
-    return call("submit_answer", task_id, place=place, reasoning=reasoning, onsite_answer=onsite_answer)
+    return call("submit_answer", task_id, place=place, clues=clues, onsite_answer=onsite_answer)
 
 
 TOOLS = ("get_task", "web_search", "read_pages", "submit_answer")

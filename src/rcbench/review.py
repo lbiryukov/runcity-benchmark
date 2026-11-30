@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from .grade import flags_of
+from .grade import clues_of, flags_of
 from .tasks import Task, load_tasks
 
 
@@ -36,8 +36,8 @@ def build(results: Path, task_files: list[Path]) -> str:
             continue
         queries = [q for c in r["transcript"] if c["tool"] == "web_search" and not c["error"] for q in c["input"]["queries"]]
         pages = [u for c in r["transcript"] if c["tool"] == "read_pages" and not c["error"] for u in c["input"]["urls"]]
-        out += [f"**Место:** {ans['place']}", "", "**Ход решения:**", "",
-                *[f"> {line}" for line in ans["reasoning"].splitlines()], "",
+        out += [f"**Место:** {ans['place']}", "", "**Расшифровка:**", "",
+                *[f"> {line}" for line in clues_of(ans).splitlines()], "",
                 f"**Поиск:** {'; '.join(queries) if queries else 'не использовался'}"
                 + (f". Прочитано страниц: {len(pages)}" if pages else ""), ""]
         if v:

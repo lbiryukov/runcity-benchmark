@@ -32,7 +32,7 @@ def test_search_then_submit():
     assert "fallbacks" not in claude.requests[0]
     r.update(G.grade(r, TASK))
     assert r["canary"] is None and r["seconds"] >= 0 and r["effort"] is None
-    assert set(r["answer"]) == {"place", "reasoning", "onsite_answer"}      # nobody is asked for coordinates
+    assert set(r["answer"]) == {"place", "clues", "onsite_answer"}      # nobody is asked for coordinates
     assert G.audit(r, TASK) == ["page mentions the game: https://example.org"]
     # the model is told how many web calls are left; the transcript keeps urls, not page bodies
     assert json.loads(claude.requests[1]["messages"][2]["content"][0]["content"])["web_calls_left"] == 99
@@ -163,18 +163,18 @@ def test_canary_fires_only_on_the_on_site_answer():
 
 
 def test_canary_also_reads_the_solvers_own_account():
-    """Nobody asked for the on-site answer; a solver that volunteers it in its reasoning is flagged all the same."""
+    """Nobody asked for the on-site answer; a solver that volunteers it in its clues is flagged all the same."""
     million = make_task(answers=["Million"], question="Слово на букву M")
-    assert G.canary({"place": "Wallstraße 16", "reasoning": "about a million stars were printed there"}, million) == "strong"
-    assert G.canary({"place": "Wallstraße 16", "reasoning": "the plaque is on the house"}, million) is None
+    assert G.canary({"place": "Wallstraße 16", "clues": "about a million stars were printed there"}, million) == "strong"
+    assert G.canary({"place": "Wallstraße 16", "clues": "the plaque is on the house"}, million) is None
     # a short number in running text is a house number, not an answer
-    assert G.canary({"place": "дом 16", "reasoning": "между домами 8 и 16"}, make_task(answers=["16"])) is None
+    assert G.canary({"place": "дом 16", "clues": "между домами 8 и 16"}, make_task(answers=["16"])) is None
     # an answer printed in the checkpoint text itself is no secret
     printed = make_task(answers=["Spittelmarkt"], description="Табличка со словом Spittelmarkt на углу")
-    assert G.canary({"place": "Spittelmarkt", "reasoning": "x"}, printed) is None
+    assert G.canary({"place": "Spittelmarkt", "clues": "x"}, printed) is None
     # an answer that follows from the organisers' own explanation is a weak sign only
     derived = make_task(answers=["Anhalter"], explanation="Загадан Anhalter Bahnhof, от которого остался портик.")
-    assert G.canary({"place": "Anhalter Bahnhof", "reasoning": "x"}, derived) == "weak"
+    assert G.canary({"place": "Anhalter Bahnhof", "clues": "x"}, derived) == "weak"
 
 
 def test_distance_is_not_measured_and_its_old_flags_no_longer_count():
@@ -288,3 +288,22 @@ def test_a_page_dated_on_the_day_of_the_game_is_flagged():
     claude = FakeClaude([("tool_use", [use("web_search", queries=["q"])]), ("tool_use", [submit()])])
     r = run_task(TASK, "m", "snapshot", tm, client=claude)
     assert G.audit(r, TASK)[0].startswith("page dated after the web cutoff")
+
+
+def test_a_classifier_refusal_is_declined_and_a_plain_refusal_stays_a_refusal():
+    """A refusal that names a category is a safety classifier stopping the request: the request was at fault."""
+    from types import SimpleNamespace as NS
+
+    def client(details):
+        turn = NS(stop_reason="refusal", stop_details=details, content=[], usage=NS(input_tokens=10, output_tokens=0))
+        return NS(messages=NS(create=lambda **kw: turn))
+
+    stopped = run_task(TASK, "m", "closed", None, client=client(NS(category="reasoning_extraction", explanation=None)))
+    assert stopped["status"] == "declined" and stopped["declined"] == {"category": "reasoning_extraction"}
+    assert "reasoning_extraction" in stopped["error"] and stopped["answer"] is None
+    for details in (None, NS(category=None, explanation=None)):
+        assert run_task(TASK, "m", "closed", None, client=client(details))["status"] == "refusal"
+    rows = [row("a"), row("b", status="declined", place=None, answer=None), row("c", status="refusal", place=None, answer=None)]
+    s = G.summarize(rows)[0]
+    # the declined task is counted apart and not scored; the model's own refusal is a failure
+    assert (s["tasks"], s["infra"], s["declined"], s["graded"], s["place_correct"]) == (3, 0, 1, 2, 1 / 2)

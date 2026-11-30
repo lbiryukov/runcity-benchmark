@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import shutil
 from datetime import datetime
 from pathlib import Path
@@ -32,7 +33,11 @@ ID_ARGUMENT = {"solver": "task_id", "judge": "case_id"}
 SLIM_FORMAT = "rcbench-transcript-2"
 # What a kept line holds. Everything else on a line is the harness's bookkeeping.
 ENTRY_KEYS = ("type", "timestamp", "isMeta", "effort", "requestedModel", "thinkingDurationMs", "message")
-MESSAGE_KEYS = ("role", "id", "model", "stop_reason", "content", "usage")
+MESSAGE_KEYS = ("role", "id", "model", "stop_reason", "stop_details", "content", "usage")
+# A safety classifier of the API stops a turn with this stop reason. When the stop ends the subagent, the
+# harness writes a line of its own, under this model name, whose text names the category in square brackets.
+STOPPED, HARNESS = "refusal", "<synthetic>"
+STOP_CATEGORY = re.compile(r"\[([a-z_]+)\]")
 USAGE_KEYS = ("input_tokens", "output_tokens", "cache_read_input_tokens", "cache_creation_input_tokens")
 TOKENS = {"input_tokens": "input_tokens", "output_tokens": "output_tokens",
           "cache_read_input_tokens": "cache_read_tokens", "cache_creation_input_tokens": "cache_write_tokens"}
@@ -133,11 +138,25 @@ def describe(entries: list[dict], role: str = "solver") -> dict:
     """
     models, tools, efforts, ids = [], [], [], []
     usage: dict[str, dict] = {}
+    stops: set = set()             # turns a safety classifier stopped, by message id
+    categories: list[str] = []
+    last_stopped = False           # the conversation ends on such a stop: the subagent did not get past it
     stamps = [e["timestamp"] for e in entries if e.get("timestamp")]
     for n, entry in enumerate(entries):
         msg = entry.get("message") or {}
         if msg.get("role") != "assistant":
             continue
+        last_stopped = msg.get("stop_reason") == STOPPED
+        if last_stopped:
+            named = [(msg.get("stop_details") or {}).get("category")]
+            if msg.get("model") == HARNESS:
+                named = [m for b in msg.get("content") or [] if isinstance(b, dict)
+                         for m in STOP_CATEGORY.findall(b.get("text") or "")]
+            else:
+                stops.add(msg.get("id") or f"line{n}")
+            categories += [c for c in named if c and c not in categories]
+        if msg.get("model") == HARNESS:
+            continue               # not a turn of the model: no model, tokens or tool calls to read from it
         if msg.get("model") and msg["model"] not in models:
             models.append(msg["model"])
         if entry.get("effort") and entry["effort"] not in efforts:
@@ -154,7 +173,8 @@ def describe(entries: list[dict], role: str = "solver") -> dict:
                 ids.append(used)
     out = {"models": models, "efforts": efforts, "tools": tools, "tools_offered": _offered(entries), "ids_used": ids,
            "turns": len(usage), "started_at": min(stamps) if stamps else None, "ended_at": max(stamps) if stamps else None,
-           "seconds": None}
+           "seconds": None,
+           "classifier_stops": len(stops), "classifier_categories": categories, "ended_by_classifier": last_stopped}
     if stamps:
         parse = lambda s: datetime.fromisoformat(s.replace("Z", "+00:00"))  # noqa: E731
         out["seconds"] = round((parse(max(stamps)) - parse(min(stamps))).total_seconds(), 1)
@@ -217,6 +237,10 @@ def collect(run_dir: Path, ids: dict[str, str], root: Path, started_at: float, m
             for other in seen["ids_used"]:
                 if other != sid:
                     info["flags"].append(f"{role} used an id that is not its own: {other}")
+            if seen["classifier_stops"]:
+                named = f" ({', '.join(seen['classifier_categories'])})" if seen["classifier_categories"] else ""
+                info["flags"].append(f"{role} was stopped by a safety classifier{named}: {seen['classifier_stops']} "
+                                     f"turn(s), {'and did not go on' if seen['ended_by_classifier'] else 'then went on'}")
             if role == "solver" and seen["models"] and not any(model_label in m for m in seen["models"]):
                 info["flags"].append(f"solver ran on {', '.join(seen['models'])}, the run is labelled {model_label}")
             if role == "solver" and effort and seen["efforts"] and seen["efforts"] != [effort]:

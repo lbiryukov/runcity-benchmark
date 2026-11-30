@@ -9,28 +9,37 @@ The current report is `report.html` next to this file. Which runs it covers is `
 directory per line (`#` starts a comment). The page is built by `rcbench html-report` from those
 runs' `run.json`, `results.jsonl` and transcripts; nothing in it is edited by hand.
 
-What the page shows: a run filter (multiple choice), the share of riddles whose place the judge ruled
-`correct` by model and arm, a heatmap of how many riddles fall where: the weakest model that solved a
-riddle (a row per model run, then «никто») against the share of teams credited with it (tenths), with an arm switch
-(no `live`); a cell opens the list of its riddles, and a riddle there leads to its row of the table; and a table of riddles
-with one mark per model, arm and run; a mark opens the card with the answer, the reasoning, the
-searches and pages read, and the judge's verdict. A dot on a mark is a canary signal (the solver's
-text holds the on-site answer), and the last block of the page counts the signals in the selected
-runs, `live` included, with a button to each card. The canary does not enter the share solved.
+What the page shows: a filter by game (the default) or, on a switch, by run; the share of riddles whose
+place the judge ruled `correct` by model and arm; a heatmap of how many riddles fall where: the weakest
+model that solved a riddle (a row per model, then «никто») against the share of teams credited with it
+(tenths), with an arm switch (no `live`); a cell opens the list of its riddles, and a riddle there leads
+to its row of the table; and a table of riddles with one mark per model and arm; a mark opens the card
+with the answer, the clues, the searches and pages read, and the judge's verdict. A dot on a mark is
+a canary signal (the solver's text holds the on-site answer), and the last block of the page counts the
+signals in the selected runs, `live` included, with a button to each card. The canary does not enter the
+share solved.
+
+- **By game**: every game in `runs.txt` starts selected, and for each model, arm and riddle the page
+  takes the answer of the newest run (by `created_at`), so older runs of the same model are replaced,
+  not added up.
+- **By run**: each run is named by game, model and arms; the newest run of each model in each game
+  starts selected, and the selected runs' answers add up (several marks in a cell).
 
 ## Rules
 
 - **The report holds the organisers' keys** (the «Отгадка» in every card) and the riddles. It is
-  committed because the repository is private, like `data/tasks/`; it must never be published
+  committed (not ignored) because the repository is private, like `data/tasks/`; it must never be published
   outside it (no Artifact, Drive, mail or gist). Do not read `report.html` into your context: it
   is built from data, and checking it needs the counts the command prints and a render, not its text.
-  Do not run this skill from a session orchestrating a benchmark run.
+  Do not run this skill while a benchmark run is in progress in the session; the orchestrating session
+  runs it once its runs are finished (`sub-finish` done, no solver or judge still working), as the
+  `run-benchmark` skill requires after every run.
 - **Only finished runs go in**: `status` `completed` in `run.json`, and judged. A run still in progress
-  belongs in the report only when the user asks for it, and then say so.
-- **One run per model and game by default.** The charts add up every selected run of a model, so two
-  runs of the same model on the same riddles double its weight. When a newer run replaces an older
-  one (new rubric, new arms, other effort), replace its line instead of adding one; keep the older
-  run only when the user wants it in the filter.
+  belongs in the report only when the user asks for it, and then say so. A run that `sub-finish`
+  closed with a few ids left unjudged goes in after its run; note the open ids in `runs.txt`.
+- **Older runs may stay in `runs.txt`.** The game filter takes the newest run of each model, arm and
+  riddle, so an older run only shows up in the run filter. Drop a run from `runs.txt` when it should not
+  be offered at all (a broken or superseded setup).
 - A run directory must be in this branch. Runs are committed on the branch of the session that ran
   them; bring a finished run in with
   `git fetch origin <branch> && git checkout origin/<branch> -- runs/<run>`

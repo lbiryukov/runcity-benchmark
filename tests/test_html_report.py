@@ -13,7 +13,7 @@ def _run(tmp_path, name, model, rows):
 
 def _row(model, mode, task, place, status="judged", human=0.5):
     return {"model": model, "mode": mode, "task_id": task, "status": status, "human_rate": human,
-            "human_taken": 7, "human_teams": 14, "answer": {"place": "x", "reasoning": "r"} if place else None,
+            "human_taken": 7, "human_teams": 14, "answer": {"place": "x", "clues": "r"} if place else None,
             "verdict": {"place": place, "reasoning": "matches", "knows_answer": False, "comment": "к"} if place else None,
             "transcript": [{"tool": "get_task", "output": {"checkpoint_text": "Загадка </script>", "game": "G"}},
                            {"tool": "web_search", "input": {"queries": ["q1", "q2"]}},
@@ -53,3 +53,14 @@ def test_canary_signals_are_counted_at_the_bottom_and_marked_in_the_table(tmp_pa
 
 def test_model_key():
     assert model_key("claude-sonnet-5-5") == "sonnet" and model_key("Opus") == "opus" and model_key("x") == "x"
+
+
+def test_games_and_run_order(tmp_path):
+    old = _run(tmp_path, "r-old", "haiku", [_row("haiku", "closed", "g/cp2", "wrong")])
+    new = _run(tmp_path, "r-new", "haiku", [_row("haiku", "closed", "g/cp2", "correct")])
+    for d, at in ((old, "2026-01-01"), (new, "2026-02-01")):
+        m = json.loads((d / "run.json").read_text()); m["created_at"] = at; (d / "run.json").write_text(json.dumps(m))
+    data = collect([new, old])
+    assert data["games"] == [{"id": "g", "title": "G"}]
+    assert [r["id"] for r in data["runs"]] == ["r-old", "r-new"] and data["runs"][1]["games"] == ["g"]
+    assert {r["game"] for r in data["results"]} == {"g"}

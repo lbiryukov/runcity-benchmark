@@ -5,6 +5,8 @@ published answers. `README.md` has the design; `src/rcbench/` the code; tests ru
 
 - To run the benchmark on the Claude subscription, use the `run-benchmark` skill. It has rules
   about what the orchestrating session may read; follow them from the first step.
+- After every run, update the HTML report (`benchmark-report` skill) with the finished runs and commit
+  it together with the run.
 - This repository is private and must stay so while it holds `data/tasks/` (Runcity's riddles with
   the published answers), `data/cache/` (copies of pages the solvers were shown) and `runs/` (results
   and transcripts). These are committed: they are the benchmark's database. `data/quota.json` counts
@@ -21,4 +23,9 @@ published answers. `README.md` has the design; `src/rcbench/` the code; tests ru
 - Solvers are not asked for coordinates and no distance is measured; the score is the judge's verdict on the
   named place. The judge's rubric is in `src/rcbench/judge.py` and, word for word, in
   `.claude/agents/riddle-judge.md`; change both together.
+- Nothing a solver reads may ask it to write out its reasoning, and no field it fills may be called
+  `reasoning`, `thinking` or `trace`: the API's `reasoning_extraction` classifier stops such a request. The
+  solver hands in `clues`, a short account of which words of the riddle point where. A solver stopped by a
+  classifier is `declined` (`rcbench sub-declined`), not an infrastructure failure, and is not run again
+  under the same wording.
 - Work on a branch and open a draft pull request; `main` is the stable line.

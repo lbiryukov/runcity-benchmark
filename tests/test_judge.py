@@ -9,7 +9,7 @@ from fakes import FakeClaude, make_task
 from rcbench.judge import RUBRIC, build_case, judge
 
 TASK = make_task()
-ANSWER = {"place": "Выдуманный мост через Примерную", "reasoning": "фонарь и мост", "onsite_answer": ""}
+ANSWER = {"place": "Выдуманный мост через Примерную", "clues": "фонарь и мост", "onsite_answer": ""}
 RESULT = {"task_id": TASK.id, "mode": "snapshot", "answer": ANSWER,
           "transcript": [{"tool": "web_search", "input": {"queries": ["мост"]}, "error": False,
                           "results": [{"url": "https://example.org", "title": "t"}]}]}
