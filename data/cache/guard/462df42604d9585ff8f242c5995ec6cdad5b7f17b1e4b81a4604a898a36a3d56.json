@@ -1,0 +1,1 @@
+{"leak": false, "reason": "Агрегатор расписания остановок (Bus Time), не относящийся к игре и не воспроизводящий задание.", "url": "https://en.busti.me/spb/stop/rizhskiy-pr-kt-staro-petergofskiy-prospekt/", "task": "2026/cp734", "model": "haiku", "version": 1, "at": "2026-11-30T13:58:01+00:00"}
