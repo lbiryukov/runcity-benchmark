@@ -2,3 +2,8 @@
 # Казань 2026, финальный прогон (ветка claude/kazan-run-finalization-aj57r3): closed, dated, live, усилие xhigh
 runs/20261128-214828-sub-haiku
 runs/20261128-214830-sub-sonnet
+# Тбилиси 2026 (ветка ccr-4491af50-p4fh37): Haiku closed, dated, live; Sonnet и Opus closed, dated; усилие xhigh
+# у Haiku один ответ пока без вердикта: 20261129-100828-sub-haiku/dated/tbilisi2026/cp314
+runs/20261129-100828-sub-haiku
+runs/20261129-100837-sub-sonnet
+runs/20261129-100839-sub-opus

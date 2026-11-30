@@ -1,0 +1,1 @@
+{"leak": false, "reason": "Транспортная справка Moovit о проезде до Lombard; не связана с игрой.", "url": "https://moovitapp.com/index/en/public_transit-%E1%83%9A%E1%83%9D%E1%83%9B%E1%83%91%E1%83%90%E1%83%A0%E1%83%93%E1%83%98-Tbilisi-site_33244751-1906", "task": "tbilisi2026/cp311", "model": "haiku", "version": 1, "at": "2026-11-29T11:37:12+00:00"}
