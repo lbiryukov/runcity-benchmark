@@ -302,23 +302,23 @@
     "needs an external page": 1
   },
   "notes": [],
-  "updated_at": "2026-11-30T06:37:20+00:00",
+  "updated_at": "2026-11-30T07:33:31+00:00",
   "usage": {
     "five_hour": {
-      "spent_pct": 187.0,
-      "resets": 0,
-      "lower_bound": false
+      "spent_pct": 210.0,
+      "resets": 1,
+      "lower_bound": true
     },
     "seven_day": {
-      "spent_pct": 25.0,
+      "spent_pct": 31.0,
       "resets": 0,
       "lower_bound": false
     },
-    "snapshots": 12,
-    "segments": 3,
+    "snapshots": 15,
+    "segments": 4,
     "now": {
-      "five_hour": 0.0,
-      "seven_day": 85.0
+      "five_hour": 23.0,
+      "seven_day": 95.0
     }
   },
   "resumes": [
