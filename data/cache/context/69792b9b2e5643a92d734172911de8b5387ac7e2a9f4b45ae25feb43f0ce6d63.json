@@ -1,0 +1,1 @@
+{"request": {"api": "context", "as_of": "live:2026-11-30", "urls": ["https://spbmap.ru/streets/martynovskaya-ulitsa/3.html"]}, "stored_at": "2026-11-30T07:18:11+00:00", "result": [{"url": "https://spbmap.ru/streets/martynovskaya-ulitsa/3.html", "status": "crawl_failed", "title": null, "markdown": ""}]}
