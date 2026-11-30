@@ -4,7 +4,7 @@
   "run_dir": "runs/20261129-160216-sub-opus",
   "created_at": "2026-11-29T16:02:17+00:00",
   "started_at": 1795968137.1626256,
-  "status": "incomplete",
+  "status": "running",
   "model": "opus",
   "effort": "xhigh",
   "arms": [
@@ -262,7 +262,7 @@
     "needs an external page": 1
   },
   "notes": [],
-  "updated_at": "2026-11-30T07:13:36+00:00",
+  "updated_at": "2026-11-30T08:19:48+00:00",
   "usage": {
     "five_hour": {
       "spent_pct": 193.0,
@@ -357,6 +357,23 @@
       "retried": [
         "20261129-160216-sub-opus/dated/2026/cp767"
       ],
+      "code_changed": true,
+      "tasks_changed": []
+    },
+    {
+      "at": "2026-11-30T08:19:48+00:00",
+      "code": {
+        "git_commit": "2ff25af9fdbdb0e51ea736c47a7d0570d7b5c915",
+        "git_branch": "claude/blissful-meitner-bwj9nw",
+        "git_dirty": true
+      },
+      "retried": [
+        "20261129-160216-sub-opus/dated/2026/cp763"
+      ],
+      "retried_declined": [],
+      "declined_kept": [],
+      "wording": "c3a54d3a6cee",
+      "wording_changed": true,
       "code_changed": true,
       "tasks_changed": []
     }
