@@ -240,6 +240,12 @@ others' spend. Report the spend of such a group once, from the first `start` sna
    checkpoints of step 5 are committed the same way, and so is the state of a run that pauses:
    the container can be reclaimed while a run waits.
 
+   Then update the HTML report with the `benchmark-report` skill: add the finished runs to its
+   `runs.txt` (replacing older runs of the same model and game they supersede), rebuild it and
+   commit it with the run. Do this after every run, once `sub-finish` is done, and only then: no
+   solver or judge of the run may still be working. A run that ended with ids left unjudged goes
+   in too; say which ids are open in `runs.txt` and in your report.
+
    Report the table, the flagged tasks, the share of the 5-hour and weekly limits the run spent
    (the `subscription usage` line of `sub-finish`, also kept under `usage` in `run.json`; with the
    number of window resets and the caveat that it is account-wide), and anything that went wrong

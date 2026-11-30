@@ -1,0 +1,1 @@
+{"leak": false, "reason": "Туристическая страница бронирования отеля с отзывами; не связана с игрой и не содержит текста КП или заданий.", "url": "https://www.trip.com/hotels/tbilisi-hotel-detail-126719912/hotel-kazma-boutique-hotel/", "task": "tbilisi2026/cp324", "model": "haiku", "version": 1, "at": "2026-11-29T12:20:14+00:00"}

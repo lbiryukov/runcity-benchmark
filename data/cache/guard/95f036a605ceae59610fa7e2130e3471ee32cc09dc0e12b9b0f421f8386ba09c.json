@@ -1,0 +1,1 @@
+{"leak": true, "reason": "Новость опубликована на bebgur.com, сайте игры, и перечисляет улицы, что может быть связано с заданием; при неясной связи считаю утечкой.", "url": "https://bebgur.com/ru/content/news/news-1648/", "task": "tbilisi2026/cp324", "model": "haiku", "version": 1, "at": "2026-11-29T12:12:37+00:00"}
