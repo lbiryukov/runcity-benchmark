@@ -4,7 +4,7 @@
   "run_dir": "runs/20261129-160220-sub-fable",
   "created_at": "2026-11-29T16:02:21+00:00",
   "started_at": 1795968141.2665865,
-  "status": "incomplete",
+  "status": "running",
   "model": "fable",
   "effort": "xhigh",
   "arms": [
@@ -262,7 +262,7 @@
     "needs an external page": 1
   },
   "notes": [],
-  "updated_at": "2026-11-30T18:32:21+00:00",
+  "updated_at": "2026-11-30T23:32:12+00:00",
   "usage": {
     "five_hour": {
       "spent_pct": 358.0,
@@ -274,11 +274,11 @@
       "resets": 0,
       "lower_bound": false
     },
-    "snapshots": 21,
-    "segments": 7,
+    "snapshots": 22,
+    "segments": 8,
     "now": {
-      "five_hour": 59.0,
-      "seven_day": 23.0
+      "five_hour": 1.0,
+      "seven_day": 32.0
     }
   },
   "resumes": [
@@ -366,6 +366,24 @@
         "20261129-160220-sub-fable/dated/2026/cp722",
         "20261129-160220-sub-fable/dated/2026/cp726",
         "20261129-160220-sub-fable/dated/2026/cp754"
+      ],
+      "retried_declined": [],
+      "declined_kept": [],
+      "wording": "c3a54d3a6cee",
+      "wording_changed": true,
+      "code_changed": true,
+      "tasks_changed": []
+    },
+    {
+      "at": "2026-11-30T23:32:12+00:00",
+      "code": {
+        "git_commit": "a5a6492140a8caa6382e45ccf3f8f3b20f081a8f",
+        "git_branch": "claude/blissful-meitner-bwj9nw",
+        "git_dirty": true
+      },
+      "retried": [
+        "20261129-160220-sub-fable/closed/2026/cp722",
+        "20261129-160220-sub-fable/dated/2026/cp722"
       ],
       "retried_declined": [],
       "declined_kept": [],
