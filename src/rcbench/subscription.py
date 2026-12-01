@@ -12,7 +12,7 @@ which run a tool call belongs to, and the arm decides what web the solver gets:
 - `closed`    no web at all;
 - `dated`     ordinary search limited to pages published before the game, no Time Machine;
 - `snapshot`  the web as it was stored the day before the game (Time Machine);
-- `live`      the current web.
+- `live`      the current web, the organisers' site included: what looking the answer up is worth.
 
 Solvers and judges have no tools except the ones served from here, and the two
 sets are served by separate servers, so a solver cannot reach the answer key the
@@ -63,7 +63,7 @@ from .errors import InfraError, PauseRun
 from .filters import SNAPSHOT_WINDOW, select
 from .judge import PLACE_VERDICTS, REASONING_VERDICTS, RUBRIC, build_case
 from .tasks import MIN_MARGIN_DAYS, Task, load_tasks
-from .timemachine import Quota, TimeMachine
+from .timemachine import DENY, Quota, TimeMachine, deny_for
 from .timemachine import ToolError as RequestRejected
 
 RUN_FILE = Path("data") / "run.json"     # which run the command line means when none is named; tools never read it
@@ -197,7 +197,9 @@ def start_run(home: Path, task_files: list[Path], model: str, arms: tuple[str, .
               "limit": limit, "model_cutoff": str(model_cutoff),
               "judge_model": "opus (pinned in .claude/agents/riddle-judge.md)",
               # what keeps the game's own pages from the solvers of the snapshot and dated arms
-              "guard": guard_mode, "guard_model": guard_model if guard_mode == "model" else None}
+              "guard": guard_mode, "guard_model": guard_model if guard_mode == "model" else None,
+              # the sites a solver of each web arm can neither find nor open; none in the live arm
+              "deny": {arm: list(deny_for(arm)) for arm in arms if arm in WEB_ARMS}}
     run = {"schema": SCHEMA, "run_id": run_id, "run_dir": run_dir.as_posix(), "created_at": M.now(), "started_at": time.time(),
            "status": "running", **config, "quota": quota,
            "config": config, "config_sha": M.fingerprint(config, code, prompts, files),
@@ -370,10 +372,10 @@ class Session:
         if snapshot and datetime.now(timezone.utc) - snapshot > SNAPSHOT_WINDOW:
             raise InfraError("the game left the 365-day snapshot window while the run was open")
         try:
-            # The live arm has no cutoff by design; for the other two the game's date goes along, and the
-            # request is refused there unless the cutoff is at least a day before it.
+            # The live arm has no cutoff and no denied site by design; for the other two the game's date goes
+            # along, and the request is refused there unless the cutoff is at least a day before it.
             tm = TimeMachine(snapshot, self.home / "data" / "cache", Quota(self.home / "data" / "quota.json", run["quota"]),
-                             client=self._client, published_before=cutoff.date() if arm == "dated" else None,
+                             deny=_deny(run, arm), client=self._client, published_before=cutoff.date() if arm == "dated" else None,
                              game_date=date.fromisoformat(task.event_date) if arm != "live" else None)
         except ValueError as e:
             raise PauseRun(f"the web tools refused to work: {e}") from e
@@ -632,7 +634,13 @@ def resume_run(home: Path, run_dir: Path | None = None, quota: int | None = None
     return run
 
 
-def _step(call: dict, task: Task, arm: str) -> dict:
+def _deny(run: dict, arm: str) -> tuple[str, ...]:
+    """The sites denied to this run's solvers of this arm. A run opened when the organisers' site was
+    cut out of every arm, the live one too, has no setting for it and goes on as it was started."""
+    return tuple(run.get("deny", {}).get(arm, DENY))
+
+
+def _step(call: dict, task: Task, arm: str, deny: tuple[str, ...] = DENY) -> dict:
     """One tool call as a results row keeps it: what was asked and what came back by title, address and
     date, with the leak signs already read from the full output. The page text stays in `calls/`."""
     step = {k: call[k] for k in ("at", "tool", "input", "error", "cached", "cutoff", "dropped_by_date") if k in call}
@@ -641,7 +649,7 @@ def _step(call: dict, task: Task, arm: str) -> dict:
     elif call["tool"] in WEB_TOOLS:
         step["results"] = [{k: item[k] for k in ("url", "title", "date", "last_updated", "status") if item.get(k) is not None}
                            for item in call["output"]]
-        step["signs"] = G.leak_signs(call["output"], task, arm, cutoff=call.get("cutoff"))
+        step["signs"] = G.leak_signs(call["output"], task, arm, deny, cutoff=call.get("cutoff"))
     if call.get("guard"):       # what the leak check did on this call; the reasons are in the call log
         report = call["guard"]
         step["guard"] = {**{k: report[k] for k in ("mode", "checked", "cached", "calls") if k in report},
@@ -710,6 +718,7 @@ def finish_run(home: Path, transcripts_root: Path | None = None, run_dir: Path |
                # the day the web ended for this task, and the game's day it has to precede
                "snapshot": task.snapshot_as_of(run["margin_days"]).date().isoformat() if arm in G.DATED_MODES else None,
                "game_date": task.event_date,
+               "deny": list(_deny(run, arm)) if arm in WEB_ARMS else None,   # the sites this solver could not reach
                "answer": answer, "verdict": verdict, "status": state,
                "searches": ok("web_search"), "reads": ok("read_pages"),
                "cache_hits": sum(bool(c.get("cached")) for c in calls),
@@ -719,7 +728,7 @@ def finish_run(home: Path, transcripts_root: Path | None = None, run_dir: Path |
                **{name: solver.get(name) for name in (*trace.TOKENS.values(), "thinking_tokens")},
                "calls": session._path(run, "calls", solver_id).relative_to(run_dir).as_posix() if calls else None,
                "guard": _guard_total(run, arm, calls),
-               "transcript": [_step(c, task, arm) for c in calls],
+               "transcript": [_step(c, task, arm, _deny(run, arm)) for c in calls],
                "trace": {role: traces[solver_id][role] for role in ("solver", "judge")},
                "human_rate": task.human_rate, "human_taken": task.human_taken, "human_teams": task.human_teams}
         if interrupted:

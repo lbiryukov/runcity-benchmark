@@ -15,12 +15,13 @@ from . import manifest as M
 from .errors import PauseRun
 from .filters import exclusion_reason, select
 from .tasks import MIN_MARGIN_DAYS, load_tasks, save_tasks
-from .timemachine import MAX_AGE, Quota, QuotaExceeded, TimeMachine
+from .timemachine import DENY, MAX_AGE, Quota, QuotaExceeded, TimeMachine, deny_for
 
 EXIT_PAUSED = 75          # EX_TEMPFAIL: the run stopped early and can be resumed
 # Everything that can change a result. Stored in run.json and restored from it on --resume.
 CONFIG_KEYS = ("tasks", "model", "mode", "effort", "limit", "margin_days", "model_cutoff", "max_requests",
-               "max_turns", "judge_model", "with_images", "allow_old_games", "no_cache", "data", "guard", "guard_model")
+               "max_turns", "judge_model", "with_images", "allow_old_games", "no_cache", "data", "guard", "guard_model",
+               "deny")
 
 
 def _margin(text: str) -> int:
@@ -84,6 +85,7 @@ def cmd_run(a: argparse.Namespace) -> None:
         run_dir = a.resume
         manifest = M.read(run_dir)
         a.guard, a.guard_model = "off", None            # a run from before the leak check goes on without it
+        a.deny = list(DENY)                             # and one from before the live mode was opened, with the site cut out
         for key, value in manifest["config"].items():   # the run's own settings, not today's command line
             setattr(a, key, value)
         a.tasks, a.data = [Path(p) for p in a.tasks], Path(a.data)
@@ -91,6 +93,8 @@ def cmd_run(a: argparse.Namespace) -> None:
         raise SystemExit("give task files to run, or --resume RUN_DIR to continue a run")
     elif a.no_judge:
         a.judge_model = None
+    if not resuming:
+        a.deny = list(deny_for(a.mode))                 # the sites the agent can neither find nor open; none in live
 
     all_tasks = [t for path in a.tasks for t in load_tasks(path)]
     code = M.code_version()
@@ -172,8 +176,8 @@ def cmd_run(a: argparse.Namespace) -> None:
                     # the game's date goes along: the request layer refuses a cutoff less than a day before it
                     game = date.fromisoformat(task.event_date) if a.mode != "live" else None
                     tm = None if a.mode == "closed" else TimeMachine(snapshot, a.data / "cache", quota,
-                                                                    use_cache=not a.no_cache, published_before=before,
-                                                                    game_date=game)
+                                                                    deny=tuple(a.deny), use_cache=not a.no_cache,
+                                                                    published_before=before, game_date=game)
                     screen = None
                     if guarded:      # pages that give the game away are taken out before the agent sees them
                         def screen(tool, output, task=task):
