@@ -263,8 +263,14 @@ def cmd_html_report(a: argparse.Namespace) -> None:
     from .html_report import build
     dirs = [p for given in a.runs for p in ([given] if (given / "results.jsonl").is_file()
                                             else sorted(d for d in given.iterdir() if (d / "results.jsonl").is_file()))]
-    data = build(dirs, a.out)
+    data = build(dirs, a.out, a.game, a.tasks)
     print(f"{a.out}: {len(data['runs'])} runs, {len(data['tasks'])} riddles, {len(data['results'])} answers")
+    if a.game:
+        from collections import Counter
+        levels = Counter(t["level"] or "no level" for t in data["tasks"])
+        routes = Counter(r for t in data["tasks"] for r in t["routes"])
+        print("levels: " + ", ".join(f"{name} {n}" for name, n in levels.items()))
+        print("routes: " + ", ".join(f"{name} {n}" for name, n in sorted(routes.items())))
 
 
 def cmd_sub_start(a: argparse.Namespace) -> None:
@@ -552,6 +558,10 @@ def main() -> None:
                     help="run directories, or a directory of runs (default: runs)")
     hr.add_argument("--out", type=Path, default=Path("report.html"),
                     help="where to write the page (default: report.html); it holds the organisers' keys")
+    hr.add_argument("--game", help="a page about this one game (its slug, e.g. 2026): no filter, no live arm, "
+                                   "riddles graded by the game's categories")
+    hr.add_argument("--tasks", type=Path, default=Path("data/tasks"),
+                    help="where the games' task files are; --game reads the riddles' categories there")
     hr.set_defaults(func=cmd_html_report)
 
     ss = sub.add_parser("sub-start", help="subscription mode: open a run for Claude Code subagents")

@@ -1,6 +1,10 @@
 """One self-contained HTML page over one or more runs: a run filter, solved share by model and arm, a heatmap of
 the weakest model a riddle needed against the teams' success, and every riddle with each model's verdicts and their cards.
 
+With `game` the page is about that one game: no filter, no `live` arm, the arms named in words, and, where the game
+has graded categories (`LEVELS`), every riddle carries the easiest category it is on: the bars are grouped by it,
+the heatmap is filtered by it and the table shows it.
+
 The page holds what the judge saw, the organisers' key included, so it is as private as `runs/` itself.
 """
 from __future__ import annotations
@@ -10,10 +14,14 @@ import re
 from pathlib import Path
 
 from .grade import DECLINED, NOT_SCORED, clues_of, latest
+from .tasks import load_tasks
 
 # Order of the models, weakest first (the rows of the "weakest model that solved it" chart); unknown models come after.
 MODEL_RANK = {"haiku": 1, "sonnet": 2, "opus": 3, "fable": 4}
 ARM_ORDER = ["closed", "snapshot", "dated", "live"]
+# A game's categories that grade its riddles, easiest first: (route slug on runcity.org, name on the page).
+# A riddle is given the easiest of them it is on, so the groups do not overlap.
+LEVELS = {"2026": [("sphynx-light", "Sphinx Light"), ("sphynx-middle", "Sphinx Middle"), ("sphynx-pro", "Sphinx Pro")]}
 
 
 def model_key(label: str) -> str:
@@ -95,7 +103,23 @@ def _cp_order(task_id: str):
     return game, int(number) if number else 0, cp
 
 
-def collect(run_dirs: list[Path]) -> dict:
+def _single(game: str, tasks: dict, tasks_file: Path) -> dict:
+    """Give every riddle of the game its routes and its level, from the game's task file; the page's header."""
+    if not tasks_file.is_file():
+        raise FileNotFoundError(f"{tasks_file}: the page of one game takes the riddles' categories from its task file")
+    known = {t.id: t for t in load_tasks(tasks_file)}
+    names = LEVELS.get(game, [])
+    for task in tasks.values():
+        task["routes"] = list(known[task["id"]].routes) if task["id"] in known else []
+        task["level"] = next((name for slug, name in names if slug in task["routes"]), None)
+    first = next(iter(known.values()), None)
+    title = first.event_title if first else game
+    if first and first.city and first.city.lower() not in title.lower():
+        title = f"{title}, {first.city}"
+    return {"game": game, "title": title, "levels": [name for _, name in names]}
+
+
+def collect(run_dirs: list[Path], game: str | None = None, tasks_dir: Path = Path("data/tasks")) -> dict:
     runs, results, tasks = [], [], {}
     for run_dir in run_dirs:
         manifest_path, results_path = run_dir / "run.json", run_dir / "results.jsonl"
@@ -103,11 +127,16 @@ def collect(run_dirs: list[Path]) -> dict:
             continue
         manifest = json.loads(manifest_path.read_text(encoding="utf-8")) if manifest_path.is_file() else {}
         rows = latest([json.loads(line) for line in results_path.open(encoding="utf-8") if line.strip()])
+        if game:
+            rows = [r for r in rows if r["task_id"].partition("/")[0] == game and r["mode"] != "live"]
+            if not rows:
+                continue
         run_id = manifest.get("run_id") or run_dir.name
         model = model_key(manifest.get("model") or (rows[0]["model"] if rows else ""))
         games = sorted({r["task_id"].partition("/")[0] for r in rows})
         runs.append({"id": run_id, "model": model, "effort": manifest.get("effort"), "games": games,
-                     "arms": manifest.get("arms") or sorted({r["mode"] for r in rows}),
+                     "arms": [a for a in manifest.get("arms") or sorted({r["mode"] for r in rows})
+                              if not (game and a == "live")],
                      "created": manifest.get("created_at"), "status": manifest.get("status"), "n": len(rows)})
         for row in rows:
             trace = row.get("trace") or {}
@@ -145,10 +174,13 @@ def collect(run_dirs: list[Path]) -> dict:
               for g in games}
     # Oldest first: the page takes the last run as the newest one.
     runs.sort(key=lambda r: (r.get("created") or "", r["id"]))
-    return {"runs": runs, "results": results, "arms": arms, "models": models,
+    data = {"runs": runs, "results": results, "arms": arms, "models": models,
             "games": [{"id": g, "title": titles[g]} for g in games],
             "model_rank": MODEL_RANK,
             "tasks": [tasks[t] for t in sorted(tasks, key=_cp_order)]}
+    if game:
+        data["single"] = _single(game, tasks, tasks_dir / f"{game}.jsonl")
+    return data
 
 
 def render(data: dict) -> str:
@@ -156,8 +188,8 @@ def render(data: dict) -> str:
     return TEMPLATE.replace("/*DATA*/", payload)
 
 
-def build(run_dirs: list[Path], out: Path) -> dict:
-    data = collect(run_dirs)
+def build(run_dirs: list[Path], out: Path, game: str | None = None, tasks_dir: Path = Path("data/tasks")) -> dict:
+    data = collect(run_dirs, game, tasks_dir)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(render(data), encoding="utf-8")
     return data
@@ -177,6 +209,7 @@ TEMPLATE = r"""<!doctype html>
   --arm-closed: #257de0; --arm-snapshot: #f47230; --arm-dated: #00b894; --arm-live: #f2a600;
   --good: #0aac23; --warn: #fbb315; --bad: #dc3c3d; --none: #c2c2c2; --good-ink: #006c10; --canary: #7c4ddb;
   --seq-lo: #cce3fd; --seq-hi: #1757ac; --on-lo: #191919; --on-hi: #ffffff;
+  --net-off: #1757ac; --net-on: #8dbdf3;
 }
 @media (prefers-color-scheme: dark) {
   :root:where(:not([data-theme="light"])) {
@@ -186,6 +219,7 @@ TEMPLATE = r"""<!doctype html>
     --arm-closed: #338ced; --arm-snapshot: #e76624; --arm-dated: #00a888; --arm-live: #d28e05;
     --none: #474747; --good-ink: #53c556; --canary: #a98bf5;
     --seq-lo: #0f4a96; --seq-hi: #9dc8f7; --on-lo: #efefef; --on-hi: #0b0b0b;
+    --net-off: #2a6fc4; --net-on: #a9cff8;
   }
 }
 :root[data-theme="dark"] {
@@ -195,6 +229,7 @@ TEMPLATE = r"""<!doctype html>
   --arm-closed: #338ced; --arm-snapshot: #e76624; --arm-dated: #00a888; --arm-live: #d28e05;
   --none: #474747; --good-ink: #53c556; --canary: #a98bf5;
   --seq-lo: #0f4a96; --seq-hi: #9dc8f7; --on-lo: #efefef; --on-hi: #0b0b0b;
+  --net-off: #2a6fc4; --net-on: #a9cff8;
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--page); color: var(--ink);
@@ -255,6 +290,10 @@ td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
 td.text { min-width: 280px; max-width: 520px; }
 td.text .q { color: var(--ink-2); font-size: 12px; margin-top: 4px; }
 td.cp { white-space: nowrap; color: var(--ink-2); }
+td.lvl { white-space: nowrap; }
+table.words th.arm { white-space: normal; min-width: 76px; line-height: 1.25; }
+.switches { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+[hidden] { display: none !important; }
 tr.hl td { background: var(--wash); }
 .clamp { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; cursor: pointer; }
 .clamp.open { -webkit-line-clamp: unset; }
@@ -299,10 +338,10 @@ details summary { cursor: pointer; color: var(--accent); }
 </head>
 <body>
 <main>
-  <h1>Бенчмарк загадок Бегущего города</h1>
+  <h1 id="title">Бенчмарк загадок Бегущего города</h1>
   <p class="sub" id="summary"></p>
 
-  <section class="card">
+  <section class="card" id="filter-card">
     <div class="row">
       <div><h2 id="filter-title">Игры</h2><p class="sub" id="filter-sub"></p></div>
       <div><span class="seg" id="filter-mode" role="group" aria-label="Фильтр">
@@ -313,8 +352,9 @@ details summary { cursor: pointer; color: var(--accent); }
   </section>
 
   <section class="card">
-    <h2>Решено загадок, %</h2>
-    <p class="sub">Доля загадок, где судья признал место верным (correct), по модели и режиму. Сбои инфраструктуры и
+    <div class="row"><h2>Решено загадок, %</h2><div class="seg" id="bars-group" role="group" aria-label="Группировка" hidden>
+      <button data-group="level">По категории</button><button data-group="model">По модели</button></div></div>
+    <p class="sub" id="bars-sub">Доля загадок, где судья признал место верным (correct), по модели и режиму. Сбои инфраструктуры и
       ответы без вердикта в знаменатель не входят. В фильтре по играм у каждой модели, ветки и загадки берётся
       решение из последнего прогона; в фильтре по прогонам решения выбранных прогонов складываются.</p>
     <div class="legend" id="bars-legend"></div>
@@ -326,7 +366,8 @@ details summary { cursor: pointer; color: var(--accent); }
       <div><h2>Какая модель понадобилась</h2>
         <p class="sub">В клетке — число загадок. По горизонтали — доля команд, взявших КП на игре; по вертикали — самая
           слабая модель, решившая загадку в выбранном режиме. Нажмите на клетку, чтобы увидеть её загадки.</p></div>
-      <div class="seg" id="heat-arm" role="group" aria-label="Режим"></div>
+      <div class="switches"><div class="seg" id="heat-level" role="group" aria-label="Категория" hidden></div>
+        <div class="seg" id="heat-arm" role="group" aria-label="Режим"></div></div>
     </div>
     <div class="tablewrap" id="heat"></div>
   </section>
@@ -368,6 +409,15 @@ const REASONING = {matches: "ход решения совпал", partial: "хо
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
 const pct = v => v == null ? "—" : Math.round(v * 100) + "%";
 const armColor = a => `var(--arm-${a}, var(--ink-2))`;
+// The page of one game: no filter, the arms named in words, riddles graded by the game's categories.
+const S = D.single || null;
+const ARM = S ? {closed: "без интернета", dated: "с интернетом"} : {};
+const alabel = a => ARM[a] || a;
+const OTHER = "Другие категории";
+const lshort = name => name == null ? "Другие" : name.replace(/^Sphinx\s+/, "");
+const lname = name => name == null ? OTHER : name;
+// Levels as the page lists them: the game's, easiest first, then the riddles that are on none of them.
+const LEVELS = S ? [...S.levels, ...(S.levels.length && D.tasks.some(t => t.level == null) ? [null] : [])] : [];
 const riddles = n => { const a = n % 10, b = n % 100;
   return n + " " + (a === 1 && b !== 11 ? "загадка" : a >= 2 && a <= 4 && (b < 12 || b > 14) ? "загадки" : "загадок"); };
 
@@ -391,15 +441,23 @@ const restore = (saved, all, defaults) => {
   if (!s.size) defaults.forEach(id => s.add(id));
   return s;
 };
-let saved = null;
-try { saved = JSON.parse(localStorage.getItem("rcbench-filter-v3") || "null"); } catch (e) {}
+let saved = null;    // the page of one game has no filter and leaves the saved choice of the full report alone
+if (!S) try { saved = JSON.parse(localStorage.getItem("rcbench-filter-v3") || "null"); } catch (e) {}
 let mode = saved && saved.mode === "runs" ? "runs" : "games";
 const selGames = restore(saved && saved.games, gameIds, new Set(gameIds));
 const selRuns = restore(saved && saved.runs, runIds, newestRuns());
 const runTitle = r => `${r.games.map(g => GAME[g] || g).join(", ")} · ${mlabel(r.model)} · ${r.arms.join(", ")}`;
 const nonLive = () => D.arms.filter(a => a !== "live");
 let heatArm = nonLive().includes("dated") ? "dated" : nonLive()[0];
+let heatLevel;          // undefined: every riddle; otherwise a level (null: the riddles on none of the game's levels)
+let barGroup = "level";
 let sortBy = "id";
+if (S) {
+  document.title = S.title + " · бенчмарк загадок";
+  document.getElementById("title").textContent = S.title + ": бенчмарк загадок";
+  document.getElementById("filter-card").hidden = true;
+  document.getElementById("tasks").classList.add("words");       // the arms' names are two words here and may wrap
+}
 
 const rows = () => {
   if (mode === "runs") return D.results.filter(r => selRuns.has(r.run));
@@ -461,7 +519,69 @@ function bindTips(root) {
 }
 
 // ---------- chart 1: bars ----------
+// One game: a column per model and level; the wide light bar is the share with the web, the narrow dark one
+// in front of it the share without, so both show whichever is higher.
+function drawLevelBars() {
+  const R = rows(), el = document.getElementById("bars");
+  const models = D.models.filter(m => R.some(r => r.model === m));
+  const levels = [...LEVELS.map(k => ({name: lname(k), short: lshort(k), has: t => t.level === k})),
+                  {name: "Все загадки", short: "Все", has: () => true}];
+  levels.forEach(lv => { lv.n = D.tasks.filter(lv.has).length; });
+  document.getElementById("bars-group").hidden = false;
+  document.querySelectorAll("#bars-group button").forEach(b => b.setAttribute("aria-pressed", b.dataset.group === barGroup));
+  document.getElementById("bars-sub").textContent =
+    "Доля загадок, где судья признал место верным (correct)." + (S.levels.length ? ` Категория загадки — самая лёгкая из ${S.levels.join(", ")}, ` +
+    "в маршруте которой она есть, поэтому группы не пересекаются." : "") + " Сбои инфраструктуры и ответы без вердикта в знаменатель не входят.";
+  document.getElementById("bars-legend").innerHTML =
+    `<span><i style="background:var(--net-off)"></i>${esc(alabel("closed"))}</span>` +
+    `<span><i style="background:var(--net-on)"></i>${esc(alabel("dated"))}</span>` +
+    `<span>над столбиком: ${esc(alabel("closed"))} → ${esc(alabel("dated"))}, %</span>`;
+  if (!models.length) { el.innerHTML = '<div class="empty">Нет данных</div>'; return; }
+  const share = (m, lv, arm) => {
+    const sub = R.filter(r => r.model === m && r.arm === arm && lv.has(TASKS[r.task] || {}) && scored(r));
+    if (!sub.length) return null;
+    const ok = sub.filter(r => r.outcome === "correct").length;
+    return {ok, n: sub.length, v: ok / sub.length, part: sub.filter(r => r.outcome === "partial").length};
+  };
+  const byLevel = barGroup === "level";
+  const outer = byLevel ? levels : models, inner = byLevel ? models : levels;
+  const L = 44, T = 26, plotH = 210, B = 56, pad = 28;
+  const groupW = Math.max((760 - L) / outer.length, inner.length * 70 + pad), W = L + groupW * outer.length, H = T + plotH + B;
+  const slot = (groupW - pad) / inner.length, barW = Math.min(40, slot - 14), inW = Math.round(barW * 0.5);
+  const y = v => T + plotH * (1 - v), base = y(0);
+  const bar = (x, w, v, fill) => {
+    const h = v * plotH, top = y(v), r = Math.min(4, h, w / 2);
+    return h > 0 ? `<path d="M${x},${base} V${top + r} Q${x},${top} ${x + r},${top} H${x + w - r} Q${x + w},${top} ${x + w},${top + r} V${base} Z" fill="${fill}"/>` : "";
+  };
+  const num = st => st ? Math.round(st.v * 100) : "—";
+  const line = (arm, st) => `${esc(alabel(arm))}: ${st ? `${st.ok} из ${st.n} (${pct(st.v)}), рядом: ${st.part}` : "нет данных"}`;
+  let s = `<svg viewBox="0 0 ${W} ${H}" style="max-width:${Math.max(860, W)}px;min-width:${Math.min(W, 900)}px" role="img" aria-label="Доля решённых загадок по категориям и моделям, без интернета и с интернетом">`;
+  for (const g of [0, .25, .5, .75, 1]) {
+    s += `<line x1="${L}" x2="${W}" y1="${y(g)}" y2="${y(g)}" stroke="var(${g ? "--grid" : "--axis"})"/>`;
+    s += `<text x="${L - 8}" y="${y(g) + 4}" text-anchor="end">${g * 100}%</text>`;
+  }
+  outer.forEach((o, i) => {
+    const gx = L + i * groupW + pad / 2;
+    inner.forEach((n, j) => {
+      const m = byLevel ? n : o, lv = byLevel ? o : n;
+      const off = share(m, lv, "closed"), on = share(m, lv, "dated");
+      const cx = gx + j * slot + slot / 2, x = cx - barW / 2;
+      const tipHtml = `<b>${esc(mlabel(m))} · ${esc(lv.name)}</b><br>${line("closed", off)}<br>${line("dated", on)}`;
+      s += `<g data-tip="${esc(tipHtml)}"><rect x="${cx - slot / 2}" y="${T - 20}" width="${slot}" height="${plotH + 40}" fill="transparent"/>`;
+      if (on) s += bar(x, barW, on.v, "var(--net-on)");
+      if (off) s += bar(cx - inW / 2, inW, off.v, "var(--net-off)");
+      if (on || off) s += `<text class="val" x="${cx}" y="${y(Math.max(on ? on.v : 0, off ? off.v : 0)) - 6}" text-anchor="middle">${num(off)} → ${num(on)}</text>`;
+      s += `<text x="${cx}" y="${base + 17}" text-anchor="middle">${esc(byLevel ? mlabel(n) : n.short)}</text></g>`;
+    });
+    s += `<text x="${gx + (groupW - pad) / 2}" y="${base + 40}" text-anchor="middle" style="fill:var(--ink);font-size:13px">${esc(byLevel ? o.name : mlabel(o))}` +
+         (byLevel ? `<tspan style="fill:var(--ink-2);font-size:12px"> · ${o.n}</tspan>` : "") + `</text>`;
+  });
+  el.innerHTML = s + "</svg>"; bindTips(el);
+}
+document.querySelectorAll("#bars-group button").forEach(b => b.onclick = () => { barGroup = b.dataset.group; drawLevelBars(); });
+
 function drawBars() {
+  if (S) return drawLevelBars();
   const R = rows();
   const models = D.models.filter(m => R.some(r => r.model === m));
   const arms = D.arms.filter(a => R.some(r => r.arm === a));
@@ -510,13 +630,20 @@ function weakest(taskId, arm, R) {
 function drawHeatArms() {
   const box = document.getElementById("heat-arm"), arms = nonLive();
   if (!arms.includes(heatArm)) heatArm = arms[0];
-  box.innerHTML = arms.map(a => `<button aria-pressed="${a === heatArm}" data-arm="${esc(a)}">${esc(a)}</button>`).join("");
+  box.innerHTML = arms.map(a => `<button aria-pressed="${a === heatArm}" data-arm="${esc(a)}">${esc(alabel(a))}</button>`).join("");
   box.querySelectorAll("button").forEach(b => b.onclick = () => { heatArm = b.dataset.arm; drawHeatArms(); drawHeat(); });
+  const lv = document.getElementById("heat-level");
+  if (!LEVELS.length) return;
+  lv.hidden = false;       // the first button is every riddle, the rest are LEVELS by index
+  lv.innerHTML = [undefined, ...LEVELS].map((k, i) =>
+    `<button aria-pressed="${k === heatLevel}" data-i="${i}" title="${esc(k === undefined ? "Все загадки" : lname(k))}">${esc(k === undefined ? "Все" : lshort(k))}</button>`).join("");
+  lv.querySelectorAll("button").forEach(b => b.onclick = () => { heatLevel = [undefined, ...LEVELS][+b.dataset.i]; drawHeatArms(); drawHeat(); });
 }
 function drawHeat() {
   closePop();
   const R = rows(), el = document.getElementById("heat");
-  const pts = D.tasks.map(t => ({t, w: weakest(t.id, heatArm, R)})).filter(p => p.w && p.t.human != null);
+  const pts = D.tasks.filter(t => heatLevel === undefined || t.level === heatLevel)
+    .map(t => ({t, w: weakest(t.id, heatArm, R)})).filter(p => p.w && p.t.human != null);
   if (!pts.length) { el.innerHTML = '<div class="empty">Нет загадок с вердиктом в этом режиме</div>'; return; }
   // rows from the easiest riddles to the hardest: the models that ran in this arm, weakest first, then "nobody"
   const levels = [...D.models.filter(m => R.some(r => r.model === m && r.arm === heatArm && scored(r))), null];
@@ -566,10 +693,10 @@ function openPop(g) {
   closePop(); hideTip();
   const c = heatCells[+g.dataset.cell];
   pop.innerHTML = `<div class="pop-head"><div><b>${esc(needName(c.model))} · команд ${binName(c.bin)}</b>` +
-    `<div class="muted">${riddles(c.list.length)} · режим ${esc(heatArm)}. Нажмите на загадку, чтобы перейти к ней в таблице.</div></div>` +
+    `<div class="muted">${riddles(c.list.length)} · ${S ? "" : "режим "}${esc(alabel(heatArm))}${heatLevel === undefined ? "" : " · " + esc(lname(heatLevel))}. Нажмите на загадку, чтобы перейти к ней в таблице.</div></div>` +
     `<button class="btn" id="pop-close" aria-label="Закрыть">✕</button></div><div class="pop-list">` +
     c.list.map(({t, w}) => `<button class="pop-item" data-task="${esc(t.id)}"><span class="line"><span><b>${esc(t.id)}</b> · команд ${pct(t.human)}` +
-      `${t.teams ? ` (${t.taken}/${t.teams})` : ""}</span><span class="go">к таблице ↓</span></span>` +
+      `${t.teams ? ` (${t.taken}/${t.teams})` : ""}${LEVELS.length ? " · " + esc(lshort(t.level)) : ""}</span><span class="go">к таблице ↓</span></span>` +
       `<span class="txt">${esc(t.text || "—")}</span>` +
       `<span class="muted">решили: ${esc(w.by.join(", ") || "никто")} · пробовали: ${esc(w.tried.join(", "))}</span></button>`).join("") + "</div>";
   popCell = g; g.setAttribute("aria-expanded", "true"); pop.classList.add("open");
@@ -599,20 +726,24 @@ function drawTable() {
   let tasks = D.tasks.filter(t => R.some(r => r.task === t.id));
   if (!tasks.length) { el.innerHTML = '<tr><td class="empty">Нет данных для выбранных прогонов</td></tr>'; return; }
   if (sortBy === "human") tasks = [...tasks].sort((a, b) => (b.human ?? -1) - (a.human ?? -1));
-  let h = `<thead><tr><th rowspan="2">КП</th><th rowspan="2">Задание</th>` +
+  if (sortBy === "level") tasks = [...tasks].sort((a, b) => LEVELS.indexOf(a.level ?? null) - LEVELS.indexOf(b.level ?? null));
+  let h = `<thead><tr><th rowspan="2">КП</th>` +
+          (LEVELS.length ? `<th rowspan="2" class="sortable" id="sort-level" title="Сортировать">Категория ${sortBy === "level" ? "▲" : "↕"}</th>` : "") +
+          `<th rowspan="2">Задание</th>` +
           `<th rowspan="2" class="sortable" id="sort-human" title="Сортировать">Команд ${sortBy === "human" ? "▼" : "↕"}</th>`;
   h += models.map(m => `<th class="model" colspan="${arms.length}">${esc(mlabel(m))}</th>`).join("") + "</tr><tr>";
-  h += models.map(() => arms.map((a, i) => `<th class="arm${i ? "" : " first"}">${esc(a)}</th>`).join("")).join("") + "</tr></thead><tbody>";
+  h += models.map(() => arms.map((a, i) => `<th class="arm${i ? "" : " first"}">${esc(alabel(a))}</th>`).join("")).join("") + "</tr></thead><tbody>";
   for (const t of tasks) {
     h += `<tr data-task="${esc(t.id)}"><td class="cp">${esc(t.id)}</td>` +
+         (LEVELS.length ? `<td class="lvl${t.level ? "" : " muted"}" title="${esc("Маршруты: " + ((t.routes || []).join(", ") || "—"))}">${esc(lname(t.level ?? null))}</td>` : "") +
          `<td class="text"><div class="clamp">${esc(t.text || "—")}</div>${t.question ? `<div class="q">На месте: ${esc(t.question)}</div>` : ""}</td>` +
          `<td class="num"><span class="bar" style="width:${Math.round((t.human || 0) * 40)}px"></span>${pct(t.human)}` +
          `${t.teams ? `<div class="muted">${t.taken}/${t.teams}</div>` : ""}</td>`;
     for (const m of models) arms.forEach((a, i) => {
       const cell = R.map((r, idx) => [r, idx]).filter(([r]) => r.task === t.id && r.model === m && r.arm === a);
       h += `<td class="marks${i ? "" : " first"}">` + (cell.length ? cell.map(([r]) =>
-        `<button class="mark ${esc(r.outcome)}${r.canary ? " canary" : ""}" data-i="${D.results.indexOf(r)}" aria-label="${esc(mlabel(m))} ${esc(a)}: ${esc(OUTCOME[r.outcome] || r.outcome)}${r.canary ? ", сигнал канарейки" : ""}"` +
-        ` data-tip="${esc(`<b>${mlabel(m)} · ${a}</b><br>${OUTCOME[r.outcome] || r.outcome}${r.canary ? "<br>сигнал канарейки: назван ответ на месте" : ""}<br><span class='muted'>${r.run}</span>`)}">${SYMBOL[r.outcome] || "?"}</button>`).join("")
+        `<button class="mark ${esc(r.outcome)}${r.canary ? " canary" : ""}" data-i="${D.results.indexOf(r)}" aria-label="${esc(mlabel(m))} ${esc(alabel(a))}: ${esc(OUTCOME[r.outcome] || r.outcome)}${r.canary ? ", сигнал канарейки" : ""}"` +
+        ` data-tip="${esc(`<b>${mlabel(m)} · ${alabel(a)}</b><br>${OUTCOME[r.outcome] || r.outcome}${r.canary ? "<br>сигнал канарейки: назван ответ на месте" : ""}<br><span class='muted'>${r.run}</span>`)}">${SYMBOL[r.outcome] || "?"}</button>`).join("")
         : '<span class="dash">—</span>') + "</td>";
     });
     h += "</tr>";
@@ -621,6 +752,7 @@ function drawTable() {
   el.querySelectorAll(".clamp").forEach(c => c.onclick = () => c.classList.toggle("open"));
   el.querySelectorAll(".mark").forEach(b => b.onclick = () => { hideTip(); openCard(D.results[+b.dataset.i]); });
   document.getElementById("sort-human").onclick = () => { sortBy = sortBy === "human" ? "id" : "human"; drawTable(); };
+  if (LEVELS.length) document.getElementById("sort-level").onclick = () => { sortBy = sortBy === "level" ? "id" : "level"; drawTable(); };
   bindTips(el);
 }
 
@@ -630,7 +762,7 @@ function drawCanary() {
   if (!R.length) { el.innerHTML = '<div class="empty">Нет данных для выбранных прогонов</div>'; return; }
   if (!hit.length) { el.innerHTML = `<p>В выбранных прогонах сигналов нет (решений: ${R.length}).</p>`; return; }
   el.innerHTML = `<p><b>Сигналов: ${hit.length}</b> из ${R.length} решений в выбранных прогонах. Нажмите, чтобы открыть карточку.</p>` +
-    `<div class="canary-list">${hit.map(r => `<button class="btn" data-i="${D.results.indexOf(r)}">${esc(mlabel(r.model))} · ${esc(r.arm)} · ${esc(r.task)}</button>`).join("")}</div>`;
+    `<div class="canary-list">${hit.map(r => `<button class="btn" data-i="${D.results.indexOf(r)}">${esc(mlabel(r.model))} · ${esc(alabel(r.arm))} · ${esc(r.task)}</button>`).join("")}</div>`;
   el.querySelectorAll("button").forEach(b => b.onclick = () => openCard(D.results[+b.dataset.i]));
 }
 
@@ -641,7 +773,7 @@ dlg.addEventListener("click", ev => { if (ev.target === dlg) dlg.close(); });
 function openCard(r) {
   const t = TASKS[r.task] || {};
   document.getElementById("dlg-title").innerHTML =
-    `<h2>${esc(mlabel(r.model))} · ${esc(r.arm)} · ${esc(r.task)}</h2><div class="muted">${esc(GAME[r.game] || r.game)} · прогон ${esc(r.run)}${r.effort ? " · усилие " + esc(r.effort) : ""}</div>` +
+    `<h2>${esc(mlabel(r.model))} · ${esc(alabel(r.arm))} · ${esc(r.task)}</h2><div class="muted">${esc(GAME[r.game] || r.game)} · прогон ${esc(r.run)}${r.effort ? " · усилие " + esc(r.effort) : ""}</div>` +
     `<div class="badges"><span class="badge ${esc(r.outcome)}">${SYMBOL[r.outcome] || "?"} ${esc(OUTCOME[r.outcome] || r.outcome)}</span>` +
     (r.v_reasoning ? `<span class="badge">${esc(REASONING[r.v_reasoning] || r.v_reasoning)}</span>` : "") +
     (r.knows ? `<span class="badge wrong">судья: похоже на знание ответа</span>` : "") +
@@ -656,7 +788,8 @@ function openCard(r) {
   document.getElementById("dlg-body").innerHTML =
     `<h3>Задание</h3><div class="pre">${esc(t.text || "—")}</div>` +
     (t.question ? `<p class="muted">Вопрос на месте: ${esc(t.question)}</p>` : "") +
-    `<p class="muted">Команд взяли: ${pct(t.human)}${t.teams ? ` (${t.taken} из ${t.teams})` : ""}</p>` +
+    `<p class="muted">Команд взяли: ${pct(t.human)}${t.teams ? ` (${t.taken} из ${t.teams})` : ""}` +
+    (LEVELS.length ? ` · категория: ${esc(lname(t.level ?? null))}` : "") + `</p>` +
     `<h3>Ответ решателя</h3>` + (r.place ? `<div class="answer pre">${esc(r.place)}</div>` : `<p class="muted">Ответа нет${r.error ? ": " + esc(r.error) : ""}.</p>`) +
     (r.onsite ? `<p class="muted">Ответ на месте: ${esc(r.onsite)}</p>` : "") +
     (r.reasoning ? `<h3>Расшифровка</h3><div class="pre">${esc(r.reasoning)}</div>` : "") +
@@ -673,12 +806,13 @@ function openCard(r) {
 }
 
 function refresh() {
-  try {
+  if (!S) try {
     localStorage.setItem("rcbench-filter-v3", JSON.stringify({mode,
       games: {known: gameIds, selected: [...selGames]}, runs: {known: runIds, selected: [...selRuns]}}));
   } catch (e) {}
   const R = rows();
-  const what = mode === "games" ? `Игр выбрано: ${selGames.size} из ${D.games.length}`
+  const what = S ? `Модели: ${D.models.filter(m => R.some(r => r.model === m)).map(mlabel).join(", ")}`
+             : mode === "games" ? `Игр выбрано: ${selGames.size} из ${D.games.length}`
                                 : `Прогонов выбрано: ${selRuns.size} из ${D.runs.length}`;
   document.getElementById("summary").textContent =
     `${what} · прогонов в расчёте: ${new Set(R.map(r => r.run)).size} · загадок: ${new Set(R.map(r => r.task)).size} · решений: ${R.length}`;
