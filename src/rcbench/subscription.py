@@ -477,7 +477,8 @@ def status(home: Path, run_dir: Path | None = None) -> dict:
     interrupted = [i for i in run["solver_ids"] if session.stored(run, "interrupted", i)]
     answered = [i for i in run["solver_ids"] if session.stored(run, "answers", i)]
     declined = [i for i in run["solver_ids"] if session.stored(run, "declined", i) and i not in interrupted]
-    return {"paused": (run.get("pause") or {}).get("reason"),
+    return {"harness": run.get("harness", "claude"),       # who starts the solvers of this run
+            "paused": (run.get("pause") or {}).get("reason"),
             "paused_all_arms": bool((run.get("pause") or {}).get("soft")),
             # whether an id was started is asked of the file, not of its records: a log that cannot be read
             # must not take the status of the whole run down with it

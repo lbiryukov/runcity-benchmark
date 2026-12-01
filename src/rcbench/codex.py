@@ -112,6 +112,9 @@ def config_text(home: Path, python: str | None = None) -> str:
         f"args = {_toml(['-m', 'rcbench.mcp_server'])}",
         "startup_timeout_sec = 120",
         "tool_timeout_sec = 1800",         # a web call waits for the search and then for the leak check
+        # Codex asks a person before a tool call of a server it does not know, and `codex exec` has nobody to
+        # ask: without this every call ends with "requires approval, but approval policy is never".
+        'default_tools_approval_mode = "approve"',
         f"env_vars = {_toml(['PERPLEXITY_API_KEY', 'RCBENCH_NOTIFY_URL'])}",
         "",
         f"[mcp_servers.{SERVER}.env]",
@@ -324,8 +327,8 @@ def solve_one(home: Path, run: dict, solver_id: str, binary: str, tools: list[st
         session.interrupt(run, solver_id, f"codex exec ended with code {code}: {problem[:300] or 'no message'}")
         return "interrupted"
     if not session.started(run, solver_id):
-        session.interrupt(run, solver_id, "the solver ended without calling a tool: the rcbench server may not "
-                                          "have started under Codex")
+        why = "; ".join(seen["tool_errors"][:2]) or "the rcbench server may not have started under Codex"
+        session.interrupt(run, solver_id, f"the solver ended without a tool call reaching the rcbench server: {why}")
         return "interrupted"
     return "no_answer"
 

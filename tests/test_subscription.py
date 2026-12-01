@@ -166,7 +166,7 @@ def test_status_and_results(home):
     s.call("web_search", S, queries=["мост"])
     s.call("read_pages", S, urls=["https://example.org/a"])
     answer(s, S)
-    assert status(home) == {"paused": None, "paused_all_arms": False, "to_solve": [C3, S3], "to_retry": [], "to_judge": [C, S],
+    assert status(home) == {"harness": "claude", "paused": None, "paused_all_arms": False, "to_solve": [C3, S3], "to_retry": [], "to_judge": [C, S],
                             "declined": []}
     s.submit_verdict(C, "partial", "different", True, "к")
     s.submit_verdict(S, "correct", "matches", False, "к")

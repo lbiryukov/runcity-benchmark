@@ -54,6 +54,11 @@ elif args[0] == "exec":
     if mode == "limit":
         say({"type": "turn.failed", "error": {"message": "You've hit your usage limit. Try again at 9:00 PM."}})
         sys.exit(1)
+    if mode == "unapproved":
+        say({"type": "item.completed", "item": {"id": "i", "type": "mcp_tool_call", "server": "rcbench", "tool": "get_task",
+             "arguments": {"task_id": task_id}, "status": "failed", "result": None,
+             "error": {"message": "MCP tool call requires approval, but approval policy is never"}}})
+        mode = "silent"
     if mode == "silent":
         say({"type": "turn.completed", "usage": {"input_tokens": 10, "cached_input_tokens": 0, "output_tokens": 5}})
         sys.exit(0)
@@ -114,6 +119,7 @@ def test_the_configuration_leaves_only_the_benchmark_server(home):
     assert not any(config["features"].values()) and {"shell_tool", "unified_exec"} <= set(config["features"])
     assert config["skills"]["bundled"]["enabled"] is False
     assert list(config["mcp_servers"]) == ["rcbench"]
+    assert config["mcp_servers"]["rcbench"]["default_tools_approval_mode"] == "approve"   # nobody to ask in `codex exec`
     server = config["mcp_servers"]["rcbench"]
     assert server["command"] == "C:\\Python\\python.exe" and server["args"] == ["-m", "rcbench.mcp_server"]
     assert server["env"]["RCBENCH_HOME"] == str(home)
@@ -233,7 +239,15 @@ def test_a_solver_that_never_reached_the_tools_is_not_an_unsolved_riddle(home, b
     assert counts == {"interrupted": S.INTERRUPTED_BEFORE_PAUSE}    # and then the run paused itself
     state = S.status(home, Path(run["run_dir"]))
     assert "not the model's" in state["paused"] and len(state["to_retry"]) == 3 and len(state["to_solve"]) == 1
-    assert "without calling a tool" in rows(home, run)[run["solver_ids"][0]]["error"]
+    assert "may not have started" in rows(home, run)[run["solver_ids"][0]]["error"]
+
+
+def test_a_tool_call_codex_did_not_let_through_is_named_as_the_reason(home, binary, monkeypatch):
+    run = open_run(home)
+    monkeypatch.setenv("FAKE_CODEX", "unapproved")
+    assert codex.solve(home, Path(run["run_dir"]), limit=1, binary=binary, out=lambda _: None) == {"interrupted": 1}
+    row = rows(home, run)[run["solver_ids"][0]]
+    assert row["status"] == "infra_error" and "requires approval" in row["error"]
 
 
 def test_a_solver_that_gives_up_is_an_unsolved_riddle(home, binary, monkeypatch):

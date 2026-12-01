@@ -376,8 +376,9 @@ def cmd_sub_status(a: argparse.Namespace) -> None:
     except (ToolError, ValueError) as e:
         raise SystemExit(str(e))
     _print_pause(state)
-    _print_ids("to_solve", state["to_solve"])
-    _print_ids("to_retry", state["to_retry"])
+    claude = state["harness"] == "claude"       # a Codex run's solvers are started by `rcbench codex-solve`
+    _print_ids("to_solve", state["to_solve"], agents=claude)
+    _print_ids("to_retry", state["to_retry"], agents=claude)
     _print_ids("to_judge", state["to_judge"], agents=False)
     if state["to_retry"]:
         print("to_retry ids were cut short by infrastructure failures; `rcbench sub-resume` puts them back under to_solve.")
@@ -439,7 +440,7 @@ def cmd_sub_resume(a: argparse.Namespace) -> None:
     if run.get("effort"):
         print(f"Start every solver with model {run['model']} and effort {run['effort']}.")
     state = status(a.home)
-    _print_ids("to_solve", state["to_solve"])
+    _print_ids("to_solve", state["to_solve"], agents=state["harness"] == "claude")
     _print_ids("to_judge", state["to_judge"], agents=False)
 
 

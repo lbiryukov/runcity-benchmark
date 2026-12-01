@@ -212,7 +212,7 @@ def _describe_codex(entries: list[dict], role: str) -> dict:
     """
     entries = [e for e in entries if isinstance(e, dict)]
     header = entries[0]
-    tools, ids, errors = [], [], []
+    tools, ids, errors, tool_errors = [], [], [], []
     tokens = dict.fromkeys((*TOKENS.values(), "thinking_tokens"), 0)
     turns, failed, code = 0, False, None
     stamps = [e["at"] for e in entries if e.get("at")] + [header["started_at"]] * bool(header.get("started_at"))
@@ -235,6 +235,7 @@ def _describe_codex(entries: list[dict], role: str) -> dict:
             cached = used.get("cached_input_tokens") or 0
             tokens["input_tokens"] += (used.get("input_tokens") or 0) - cached
             tokens["cache_read_tokens"] += cached
+            tokens["cache_write_tokens"] += used.get("cache_write_input_tokens") or 0
             tokens["output_tokens"] += used.get("output_tokens") or 0
             tokens["thinking_tokens"] += used.get("reasoning_output_tokens") or 0
         item = event.get("item")
@@ -249,6 +250,11 @@ def _describe_codex(entries: list[dict], role: str) -> dict:
                 except json.JSONDecodeError:
                     args = None
             used_id = args.get(ID_ARGUMENT[role]) if isinstance(args, dict) else None
+            refused = item.get("error")
+            if refused:       # a refusal of the tool itself, or Codex not letting the call through
+                said = str(refused.get("message") if isinstance(refused, dict) else refused)[:200]
+                if said not in tool_errors:
+                    tool_errors.append(said)
             if used_id and used_id not in ids:
                 ids.append(used_id)
         else:               # anything else Codex did for the model: a shell command, a search of its own, a patch
@@ -260,7 +266,7 @@ def _describe_codex(entries: list[dict], role: str) -> dict:
            "tools_offered": header.get("tools_offered"), "ids_used": ids, "turns": turns,
            "started_at": min(stamps) if stamps else None, "ended_at": max(stamps) if stamps else None, "seconds": None,
            "classifier_stops": 0, "classifier_categories": [], "ended_by_classifier": False,
-           "exit_code": code, "failed": failed, "errors": errors, **tokens}
+           "exit_code": code, "failed": failed, "errors": errors, "tool_errors": tool_errors, **tokens}
     if stamps:
         out["seconds"] = round((datetime.fromisoformat(max(stamps)) - datetime.fromisoformat(min(stamps))).total_seconds(), 1)
     return out
