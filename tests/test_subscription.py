@@ -274,6 +274,43 @@ def test_the_dated_arm_searches_by_publication_date_and_spends_no_time_machine_q
     assert row["transcript"][2]["dropped_by_date"] == 0 and row["transcript"][2]["results"][0]["last_updated"] == DAY
 
 
+def test_the_live_arm_of_a_new_run_reaches_the_organisers_site(home):
+    run = open_run(home, arms=("closed", "dated", "live"))
+    assert run["deny"] == run["config"]["deny"] == {"dated": ["runcity.org"], "live": []}
+    D, L = f"{run['run_id']}/dated/x2026/cp700", f"{run['run_id']}/live/x2026/cp700"
+    page = "https://www.runcity.org/ru/events/x2026/routes/all/"
+    fake = FakePerplexity()
+    s = Session(home, client=fake)
+    s.call("web_search", L, queries=["q"])
+    assert "search_domain_filter" not in fake.calls[0]
+    assert s.call("read_pages", L, urls=[page])[0]["status"] == "ok" and fake.calls[1]["urls"] == [page]
+    s.call("web_search", D, queries=["q"])
+    assert fake.calls[2]["search_domain_filter"] == ["-runcity.org"]       # the other arms are as they were
+    assert s.call("read_pages", D, urls=[page])[0]["status"] == "blocked" and len(fake.calls) == 3
+    answer(s, L), answer(s, D)
+    _, rows = finish_run(home, home / "none")
+    by_id = {r["solver_id"]: r for r in rows}
+    assert (by_id[L]["deny"], by_id[D]["deny"], by_id[f"{run['run_id']}/closed/x2026/cp700"]["deny"]) == ([], ["runcity.org"], None)
+    assert by_id[L]["flags"] == [f"the organisers' page was shown: {page}"]   # looked up, and the row says so
+    assert by_id[D]["flags"] == []
+
+
+def test_a_live_arm_opened_with_the_site_cut_out_goes_on_that_way(home):
+    run = open_run(home, arms=("closed", "live"))
+    L = f"{run['run_id']}/live/x2026/cp700"
+    manifest = M.read(home / run["run_dir"])
+    del manifest["deny"], manifest["config"]["deny"]                       # a run opened before the setting existed
+    M.write(home / run["run_dir"], manifest)
+    fake = FakePerplexity()
+    s = Session(home, client=fake)
+    s.call("web_search", L, queries=["q"])
+    assert fake.calls[0]["search_domain_filter"] == ["-runcity.org"]
+    assert s.call("read_pages", L, urls=["https://www.runcity.org/x"])[0]["status"] == "blocked" and len(fake.calls) == 1
+    answer(s, L)
+    _, rows = finish_run(home, home / "none")
+    assert {r["solver_id"]: r for r in rows}[L]["deny"] == ["runcity.org"]
+
+
 def test_wikipedia_is_read_by_address_in_the_dated_arm(home):
     run = open_run(home, arms=("dated",))
     D = f"{run['run_id']}/dated/x2026/cp700"

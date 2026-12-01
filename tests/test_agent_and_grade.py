@@ -281,6 +281,13 @@ def test_audit_checks_the_recorded_cutoff_and_the_dates_of_what_was_shown():
     assert G.leak_signs(page(two_before), TASK, "dated", cutoff=day_before) == []
     assert G.leak_signs(page(EVENT_DAY), TASK, "live") == [] and G.leak_signs(page(None), TASK, "dated") == []
 
+    # the organisers' site: a breach where it is denied, a recorded look-up where it is open (the live arm)
+    key = [{"url": "https://www.runcity.org/ru/events/x/routes/all/", "title": "t", "status": "ok"},
+           {"url": "https://www.runcity.org/y", "status": "blocked"}, {"url": "https://www.runcity.org/z", "status": "crawl_failed"}]
+    assert G.leak_signs(key, TASK, "dated", cutoff=day_before) == [f"denied domain reached the agent: {u}" for u in
+                                                                    (key[0]["url"], key[2]["url"])]
+    assert G.leak_signs(key, TASK, "live", deny=()) == [f"the organisers' page was shown: {key[0]['url']}"]
+
 
 def test_a_page_dated_on_the_day_of_the_game_is_flagged():
     tm = FakeTM(TASK.snapshot_as_of())
