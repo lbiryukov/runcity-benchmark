@@ -12,3 +12,9 @@ runs/20261129-160216-sub-opus
 runs/20261129-160212-sub-sonnet
 # Fable closed, dated; одна задача не решена (лимит недели): 20261129-160220-sub-fable/closed/2026/cp722
 runs/20261129-160220-sub-fable
+# Санкт-Петербург 2026, решатели на Codex по подписке ChatGPT (ветка claude/friendly-johnson-apfxkl): только closed, усилие xhigh
+# у gpt-6-luna одна загадка без ответа (засчитана как нерешённая): 20261201-192333-sub-gpt-6-luna/closed/2026/cp745
+runs/20261201-192318-sub-gpt-6.2-sol
+runs/20261201-192323-sub-gpt-6.2-astra
+runs/20261201-192328-sub-gpt-6.1-terra
+runs/20261201-192333-sub-gpt-6-luna
