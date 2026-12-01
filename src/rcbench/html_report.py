@@ -11,8 +11,12 @@ from pathlib import Path
 
 from .grade import DECLINED, NOT_SCORED, clues_of, latest
 
-# Order of the models, weakest first (the rows of the "weakest model that solved it" chart); unknown models come after.
-MODEL_RANK = {"haiku": 1, "sonnet": 2, "opus": 3, "fable": 4}
+# Model families, each ordered weakest first. That order is what "the weakest model that solved a riddle" means,
+# and it exists only inside a family: nothing says in advance how a model of one vendor ranks against another's.
+MODEL_RANK = {"haiku": 1, "sonnet": 2, "opus": 3, "fable": 4}        # Claude
+GPT_TIERS = ("luna", "terra", "sol", "astra")                        # OpenAI's tiers, cheapest first
+GPT = re.compile(r"gpt-(\d+(?:\.\d+)*)(?:-([a-z]+))?")
+FAMILY_ORDER = ("Claude", "GPT")
 ARM_ORDER = ["closed", "snapshot", "dated", "live"]
 
 
@@ -20,6 +24,26 @@ def model_key(label: str) -> str:
     """'claude-sonnet-5-5', 'Sonnet', 'sonnet' → 'sonnet'; anything else is kept as given, lower-cased."""
     low = (label or "").lower()
     return next((m for m in MODEL_RANK if m in low), low)
+
+
+def model_info(key: str) -> dict:
+    """Family, names and place in the family of a model key: 'gpt-6.2-sol' is GPT-6.2 Sol of the GPT family,
+    after every Luna and Terra and after an earlier Sol."""
+    if key in MODEL_RANK:
+        return {"family": "Claude", "label": key.title(), "short": key.title(), "rank": [MODEL_RANK[key]]}
+    gpt = GPT.fullmatch(key)
+    if gpt:
+        version, tier = gpt.group(1), gpt.group(2) or ""
+        name = f"{version} {tier.title()}".strip()
+        return {"family": "GPT", "label": f"GPT-{name}", "short": name,
+                "rank": [GPT_TIERS.index(tier) if tier in GPT_TIERS else len(GPT_TIERS), *map(int, version.split("."))]}
+    return {"family": "Другие", "label": key, "short": key, "rank": []}
+
+
+def _model_order(key: str) -> tuple:
+    info = model_info(key)
+    family = FAMILY_ORDER.index(info["family"]) if info["family"] in FAMILY_ORDER else len(FAMILY_ORDER)
+    return family, info["rank"], key
 
 
 def _blocks(path: Path):
@@ -142,7 +166,7 @@ def collect(run_dirs: list[Path]) -> dict:
                 "withheld": (row.get("guard") or {}).get("withheld"),
             })
     arms = sorted({r["arm"] for r in results}, key=lambda a: (ARM_ORDER.index(a) if a in ARM_ORDER else 99, a))
-    models = sorted({r["model"] for r in results}, key=lambda m: (MODEL_RANK.get(m, 99), m))
+    models = sorted({r["model"] for r in results}, key=_model_order)       # by family, weakest first in each
     games = sorted({r["game"] for r in results})
     titles = {g: next((t["game"] for t in tasks.values() if t["id"].partition("/")[0] == g and t.get("game")), g)
               for g in games}
@@ -150,7 +174,7 @@ def collect(run_dirs: list[Path]) -> dict:
     runs.sort(key=lambda r: (r.get("created") or "", r["id"]))
     return {"runs": runs, "results": results, "arms": arms, "models": models,
             "games": [{"id": g, "title": titles[g]} for g in games],
-            "model_rank": MODEL_RANK,
+            "model_info": {m: model_info(m) for m in models},
             "tasks": [tasks[t] for t in sorted(tasks, key=_cp_order)]}
 
 
@@ -215,6 +239,9 @@ h2 { font-size: 16px; margin: 0 0 4px; }
 .btn { border: 1px solid var(--ring); background: var(--surface); color: var(--ink); border-radius: 8px;
        padding: 4px 10px; cursor: pointer; font: inherit; font-size: 13px; }
 .btn:hover, .chip:hover { background: var(--wash); }
+[hidden] { display: none !important; }
+.segs { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+.note { margin: 10px 0 0; }
 .seg { display: inline-flex; border: 1px solid var(--ring); border-radius: 8px; overflow: hidden; }
 .seg button { border: 0; background: transparent; color: var(--ink); padding: 4px 12px; cursor: pointer; font: inherit; font-size: 13px; }
 .seg button[aria-pressed="true"] { background: var(--accent); color: #fff; }
@@ -322,14 +349,17 @@ details summary { cursor: pointer; color: var(--accent); }
       решение из последнего прогона; в фильтре по прогонам решения выбранных прогонов складываются.</p>
     <div class="legend" id="bars-legend"></div>
     <div class="tablewrap" id="bars"></div>
+    <p class="sub note" id="bars-note" hidden></p>
   </section>
 
   <section class="card">
     <div class="row">
       <div><h2>Какая модель понадобилась</h2>
         <p class="sub">В клетке — число загадок. По горизонтали — доля команд, взявших КП на игре; по вертикали — самая
-          слабая модель, решившая загадку в выбранном режиме. Нажмите на клетку, чтобы увидеть её загадки.</p></div>
-      <div class="seg" id="heat-arm" role="group" aria-label="Режим"></div>
+          слабая модель выбранного семейства, решившая загадку в выбранном режиме: модели сравниваются по силе только
+          внутри семейства. Нажмите на клетку, чтобы увидеть её загадки.</p></div>
+      <div class="segs"><div class="seg" id="heat-fam" role="group" aria-label="Семейство моделей"></div>
+        <div class="seg" id="heat-arm" role="group" aria-label="Режим"></div></div>
     </div>
     <div class="tablewrap" id="heat"></div>
   </section>
@@ -361,8 +391,10 @@ details summary { cursor: pointer; color: var(--accent); }
 (() => {
 const D = JSON.parse(document.getElementById("data").textContent);
 const TASKS = Object.fromEntries(D.tasks.map(t => [t.id, t]));
-const LABEL = {haiku: "Haiku", sonnet: "Sonnet", opus: "Opus", fable: "Fable"};
-const mlabel = m => LABEL[m] || m;
+const INFO = D.model_info || {};
+const mlabel = m => (INFO[m] && INFO[m].label) || m;
+const mshort = m => (INFO[m] && INFO[m].short) || m;
+const family = m => (INFO[m] && INFO[m].family) || "Другие";
 const SYMBOL = {correct: "✓", partial: "≈", wrong: "✗", infra: "?", declined: "⊘", ungraded: "?"};
 const OUTCOME = {correct: "место верно", partial: "рядом", wrong: "неверно", infra: "сбой инфраструктуры",
                  declined: "остановлено классификатором", ungraded: "нет вердикта"};
@@ -402,6 +434,7 @@ const selRuns = restore(saved && saved.runs, runIds, newestRuns());
 const runTitle = r => `${r.games.map(g => GAME[g] || g).join(", ")} · ${mlabel(r.model)} · ${r.arms.join(", ")}`;
 const nonLive = () => D.arms.filter(a => a !== "live");
 let heatArm = nonLive().includes("dated") ? "dated" : nonLive()[0];
+let heatFam = null;                                     // the family whose ladder the chart shows
 let sortBy = "id";
 
 const rows = () => {
@@ -471,7 +504,8 @@ function drawBars() {
   document.getElementById("bars-legend").innerHTML = arms.map(a => `<span><i style="background:${armColor(a)}"></i>${esc(a)}</span>`).join("");
   const el = document.getElementById("bars");
   if (!models.length) { el.innerHTML = '<div class="empty">Нет данных для выбранных прогонов</div>'; return; }
-  const W = 760, H = 280, L = 44, B = 32, T = 22, plotH = H - B - T;
+  const fams = [...new Set(models.map(family))];
+  const W = 760, B = fams.length > 1 ? 56 : 32, T = 22, H = 226 + T + B, L = 44, plotH = H - B - T;
   const groupW = (W - L) / models.length, barW = Math.min(44, (groupW - 24) / arms.length - 2);
   const y = v => T + plotH * (1 - v);
   let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Доля решённых загадок по моделям и режимам">`;
@@ -493,9 +527,26 @@ function drawBars() {
       if (path) s += `<path d="${path}" fill="${armColor(a)}"/>`;
       s += `<text class="val" x="${x + barW / 2}" y="${top - 6}" text-anchor="middle">${pct(v)}</text></g>`;
     });
-    s += `<text x="${gx + groupW / 2}" y="${H - 10}" text-anchor="middle" style="fill:var(--ink);font-size:13px">${esc(mlabel(m))}</text>`;
+    s += `<text x="${gx + groupW / 2}" y="${T + plotH + 22}" text-anchor="middle" style="fill:var(--ink);font-size:13px">${esc(fams.length > 1 ? mshort(m) : mlabel(m))}</text>`;
+  });
+  if (fams.length > 1) fams.forEach(f => {            // the models of a family stand together: one caption under them
+    const first = models.findIndex(m => family(m) === f), n = models.filter(m => family(m) === f).length;
+    const x1 = L + first * groupW + 10, x2 = L + (first + n) * groupW - 10, yy = T + plotH + 34;
+    s += `<line x1="${x1}" x2="${x2}" y1="${yy}" y2="${yy}" stroke="var(--axis)"/>`;
+    s += `<text x="${(x1 + x2) / 2}" y="${yy + 16}" text-anchor="middle" style="font-size:12px">${esc(f)}</text>`;
   });
   el.innerHTML = s + "</svg>"; bindTips(el);
+  // Bars are comparable when the models solved the same riddles. Say so when a model has no run of a game shown.
+  const games = D.games.map(g => g.id).filter(g => R.some(r => r.game === g));
+  const lacking = models.map(m => [m, games.filter(g => !R.some(r => r.model === m && r.game === g))]).filter(([, miss]) => miss.length);
+  const note = document.getElementById("bars-note");
+  note.hidden = !lacking.length;
+  if (lacking.length) {
+    const byGames = new Map();
+    lacking.forEach(([m, miss]) => { const k = miss.map(g => GAME[g] || g).join(", "); byGames.set(k, [...(byGames.get(k) || []), mlabel(m)]); });
+    note.innerHTML = "<b>Модели решали разные наборы загадок</b>, поэтому столбцы сравнимы только внутри одной игры: оставьте её одну в фильтре. " +
+      "Нет прогонов: " + [...byGames].map(([k, ms]) => `${esc(ms.join(", "))} — ${esc(k)}`).join("; ") + ".";
+  }
 }
 
 // ---------- chart 2: weakest model that solved a riddle, against the teams' share ----------
@@ -503,10 +554,10 @@ const BINS = 10;                                        // tenths of the teams' 
 const binName = b => `${b * 100 / BINS}–${(b + 1) * 100 / BINS}%`;
 const needName = m => m == null ? "Никто не решил" : "Хватило " + mlabel(m);
 let heatCells = [];
-function weakest(taskId, arm, R) {
-  const sub = R.filter(r => r.task === taskId && r.arm === arm);
+function weakest(taskId, arm, R, fam) {
+  const sub = R.filter(r => r.task === taskId && r.arm === arm && family(r.model) === fam);
   if (!sub.some(scored)) return null;
-  const solved = D.models.filter(m => sub.some(r => r.model === m && r.outcome === "correct"));   // D.models: weakest first
+  const solved = D.models.filter(m => sub.some(r => r.model === m && r.outcome === "correct"));   // D.models: weakest first in a family
   return {model: solved.length ? solved[0] : null, by: solved.map(mlabel),
           tried: D.models.filter(m => sub.some(r => r.model === m && scored(r))).map(mlabel)};
 }
@@ -515,15 +566,22 @@ function drawHeatArms() {
   if (!arms.includes(heatArm)) heatArm = arms[0];
   box.innerHTML = arms.map(a => `<button aria-pressed="${a === heatArm}" data-arm="${esc(a)}">${esc(a)}</button>`).join("");
   box.querySelectorAll("button").forEach(b => b.onclick = () => { heatArm = b.dataset.arm; drawHeatArms(); drawHeat(); });
+  // the families that have a scored answer in this arm; the switch is shown only when there is a choice
+  const R = rows(), fbox = document.getElementById("heat-fam");
+  const fams = [...new Set(D.models.filter(m => R.some(r => r.model === m && r.arm === heatArm && scored(r))).map(family))];
+  if (!fams.includes(heatFam)) heatFam = fams[0] || null;
+  fbox.hidden = fams.length < 2;
+  fbox.innerHTML = fams.map(f => `<button aria-pressed="${f === heatFam}" data-fam="${esc(f)}">${esc(f)}</button>`).join("");
+  fbox.querySelectorAll("button").forEach(b => b.onclick = () => { heatFam = b.dataset.fam; drawHeatArms(); drawHeat(); });
 }
 function drawHeat() {
   closePop();
   const R = rows(), el = document.getElementById("heat");
-  const pts = D.tasks.map(t => ({t, w: weakest(t.id, heatArm, R)})).filter(p => p.w && p.t.human != null);
+  const pts = D.tasks.map(t => ({t, w: weakest(t.id, heatArm, R, heatFam)})).filter(p => p.w && p.t.human != null);
   if (!pts.length) { el.innerHTML = '<div class="empty">Нет загадок с вердиктом в этом режиме</div>'; return; }
   // rows from the easiest riddles to the hardest: the models that ran in this arm, weakest first, then "nobody"
-  const levels = [...D.models.filter(m => R.some(r => r.model === m && r.arm === heatArm && scored(r))), null];
-  const W = 760, L = 92, R0 = 84, T = 22, B = 40, rowH = 36, plotW = W - L - R0, cw = plotW / BINS;
+  const levels = [...D.models.filter(m => family(m) === heatFam && R.some(r => r.model === m && r.arm === heatArm && scored(r))), null];
+  const W = 760, L = 112, R0 = 84, T = 22, B = 40, rowH = 36, plotW = W - L - R0, cw = plotW / BINS;
   const bottom = T + rowH * levels.length, H = bottom + B;
   heatCells = [];
   levels.forEach(m => { for (let b = 0; b < BINS; b++) heatCells.push({model: m, bin: b, list: []}); });
@@ -569,7 +627,7 @@ function openPop(g) {
   closePop(); hideTip();
   const c = heatCells[+g.dataset.cell];
   pop.innerHTML = `<div class="pop-head"><div><b>${esc(needName(c.model))} · команд ${binName(c.bin)}</b>` +
-    `<div class="muted">${riddles(c.list.length)} · режим ${esc(heatArm)}. Нажмите на загадку, чтобы перейти к ней в таблице.</div></div>` +
+    `<div class="muted">${riddles(c.list.length)} · режим ${esc(heatArm)}, модели ${esc(heatFam)}. Нажмите на загадку, чтобы перейти к ней в таблице.</div></div>` +
     `<button class="btn" id="pop-close" aria-label="Закрыть">✕</button></div><div class="pop-list">` +
     c.list.map(({t, w}) => `<button class="pop-item" data-task="${esc(t.id)}"><span class="line"><span><b>${esc(t.id)}</b> · команд ${pct(t.human)}` +
       `${t.teams ? ` (${t.taken}/${t.teams})` : ""}</span><span class="go">к таблице ↓</span></span>` +

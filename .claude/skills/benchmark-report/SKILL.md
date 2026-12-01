@@ -10,9 +10,12 @@ directory per line (`#` starts a comment). The page is built by `rcbench html-re
 runs' `run.json`, `results.jsonl` and transcripts; nothing in it is edited by hand.
 
 What the page shows: a filter by game (the default) or, on a switch, by run; the share of riddles whose
-place the judge ruled `correct` by model and arm; a heatmap of how many riddles fall where: the weakest
-model that solved a riddle (a row per model, then «никто») against the share of teams credited with it
-(tenths), with an arm switch (no `live`); a cell opens the list of its riddles, and a riddle there leads
+place the judge ruled `correct` by model and arm, the models standing by family (Claude, then GPT), weakest
+first in each, with a note under the chart when the models shown did not all run the same games (the bars
+are then comparable only within one game); a heatmap of how many riddles fall where: the weakest
+model of one family that solved a riddle (a row per model, then «никто») against the share of teams credited
+with it (tenths), with a family switch and an arm switch (no `live`). Models are ranked only inside a family
+(`MODEL_RANK`, `GPT_TIERS` in `html_report.py`): a model of a new family needs its ladder added there; a cell opens the list of its riddles, and a riddle there leads
 to its row of the table; and a table of riddles with one mark per model and arm; a mark opens the card
 with the answer, the clues, the searches and pages read, and the judge's verdict. A dot on a mark is
 a canary signal (the solver's text holds the on-site answer), and the last block of the page counts the

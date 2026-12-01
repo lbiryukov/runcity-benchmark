@@ -51,6 +51,22 @@ def test_canary_signals_are_counted_at_the_bottom_and_marked_in_the_table(tmp_pa
     assert "drawCanary();" in html and '" canary"' in html
 
 
+def test_models_stand_by_family_weakest_first(tmp_path):
+    """Claude and GPT models are two ladders: each ordered weakest first, neither ranked against the other."""
+    from rcbench.html_report import model_info
+    runs = [_run(tmp_path, f"r{n}", m, [_row(m, "closed", "x/cp1", "correct")])
+            for n, m in enumerate(["gpt-6.2-sol", "fable", "gpt-6-luna", "gpt-6.2-astra", "haiku", "gpt-6.1-terra", "gpt-6-sol"])]
+    data = collect(runs)
+    assert data["models"] == ["haiku", "fable", "gpt-6-luna", "gpt-6.1-terra", "gpt-6-sol", "gpt-6.2-sol", "gpt-6.2-astra"]
+    info = data["model_info"]
+    assert {m: info[m]["family"] for m in ("haiku", "gpt-6.2-sol")} == {"haiku": "Claude", "gpt-6.2-sol": "GPT"}
+    assert (info["gpt-6.2-sol"]["label"], info["gpt-6.2-sol"]["short"]) == ("GPT-6.2 Sol", "6.2 Sol")
+    assert info["fable"]["label"] == "Fable" and model_info("gpt-5.5")["label"] == "GPT-5.5"
+    assert model_info("llama-9")["family"] == "Другие"       # an unknown model keeps its name and stands last
+    page = build(runs, tmp_path / "report.html")
+    assert page["models"] == data["models"] and "heat-fam" in (tmp_path / "report.html").read_text(encoding="utf-8")
+
+
 def test_model_key():
     assert model_key("claude-sonnet-5-5") == "sonnet" and model_key("Opus") == "opus" and model_key("x") == "x"
 
