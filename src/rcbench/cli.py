@@ -1,5 +1,5 @@
 """rcbench scrape | run | report | html-report | review | sub-start | sub-status | sub-resume | sub-infra | sub-declined |
-sub-redo | sub-finish | slim-transcripts | check-perplexity"""
+sub-redo | sub-finish | codex-login | codex-solve | slim-transcripts | check-perplexity"""
 from __future__ import annotations
 
 import argparse
@@ -273,7 +273,7 @@ def cmd_sub_start(a: argparse.Namespace) -> None:
     try:
         run = start_run(a.home, a.tasks, a.model, tuple(arms), a.limit, a.margin_days, a.quota, a.max_requests,
                         a.with_images, a.allow_old_games, a.effort, a.guard, a.guard_model,
-                        model_cutoff=a.model_cutoff)
+                        model_cutoff=a.model_cutoff, harness=a.harness)
     except (ValueError, PauseRun) as e:
         raise SystemExit(f"run not started: {e}")
     for note in run["notes"]:
@@ -293,8 +293,53 @@ def cmd_sub_start(a: argparse.Namespace) -> None:
     if set(run["arms"]) & {"snapshot", "dated"}:
         print("Leak check: " + {"off": "off", "rules": "rules only (pages that name the game are withheld)",
                                 "model": f"rules and the checking model {run['guard_model']}, on the subscription"}[run["guard"]])
+    if run["harness"] == "codex":
+        print(f"Solvers run on Codex, model {a.model}, effort {run['effort']}. Start them with: "
+              f"rcbench codex-solve {run['run_dir']}")
+        _print_ids("to_solve", run["solver_ids"], agents=False)
+        return
     print(f"Start every solver with model {a.model} and effort {run['effort']}; the agent type is given with each id.")
     _print_ids("to_solve", run["solver_ids"])
+
+
+def cmd_codex_solve(a: argparse.Namespace) -> None:
+    from . import codex
+    from .subscription import ToolError, status
+    try:
+        counts = codex.solve(a.home, a.run_dir, a.parallel, a.codex, a.limit, a.timeout_minutes, a.check)
+        state = status(a.home, a.run_dir)
+    except (codex.CodexError, ToolError, ValueError) as e:
+        raise SystemExit(str(e))
+    if a.check:
+        print("The Codex solvers of this run are locked in; nothing was solved.")
+        return
+    print("solvers finished: " + (", ".join(f"{n} {how}" for how, n in sorted(counts.items())) or "none started"))
+    if state["paused"]:
+        print(f"PAUSED: {state['paused']}")
+    left = {k: len(state[k]) for k in ("to_solve", "to_retry", "to_judge") if state[k]}
+    print(f"still open: {left or 'nothing'}")
+    if state["to_retry"]:
+        print("to_retry ids were cut short for reasons that are not the model's; `rcbench sub-resume` puts them back "
+              "under to_solve, then run codex-solve again.")
+    if state["to_judge"]:
+        print("to_judge ids are judged by riddle-judge subagents in a Claude Code session, as for any other run.")
+
+
+def cmd_codex_login(a: argparse.Namespace) -> None:
+    """Sign the benchmark's own Codex home in to ChatGPT. Interactive: Codex opens the browser itself."""
+    import subprocess
+    from . import codex
+    try:
+        binary = codex.find_binary(a.codex)
+    except codex.CodexError as e:
+        raise SystemExit(str(e))
+    into = codex.write_config(a.home)
+    print(f"Signing Codex in for the benchmark; its home is {into} (your everyday Codex home is not touched).")
+    done = subprocess.run([binary, "login", *(["--device-auth"] if a.device_auth else [])],
+                          env={**os.environ, "CODEX_HOME": str(into)})
+    ok, said = codex.signed_in(binary)
+    print(said or ("signed in" if ok else "not signed in"))
+    raise SystemExit(0 if ok and done.returncode == 0 else 1)
 
 
 DECLINED_NOTE = ("declined ids were stopped by a safety classifier before they answered. They score nothing and are not "
@@ -557,6 +602,10 @@ def main() -> None:
     ss = sub.add_parser("sub-start", help="subscription mode: open a run for Claude Code subagents")
     ss.add_argument("tasks", nargs="+", type=Path)
     ss.add_argument("--model", required=True, help="label of the model the solvers will run on, e.g. sonnet")
+    ss.add_argument("--harness", choices=["claude", "codex"], default="claude",
+                    help="who runs the solvers. claude: subagents of a Claude Code session, on the Claude "
+                         "subscription; codex: `rcbench codex-solve`, on the ChatGPT subscription, and --model is "
+                         "then the exact Codex model, e.g. gpt-6.2-sol")
     ss.add_argument("--effort", choices=["low", "medium", "high", "xhigh", "max"], default="xhigh",
                     help="reasoning effort the solvers are started with; recorded in the run and in every result")
     ss.add_argument("--arms", nargs="+", choices=["closed", "dated", "snapshot", "live"], default=["closed", "snapshot"],
@@ -617,7 +666,20 @@ def main() -> None:
     sf = sub.add_parser("sub-finish", help="subscription mode: collect a run into results.jsonl")
     sf.add_argument("run_dir", nargs="?", type=Path, help="run directory; default: the run last opened or resumed")
     sf.set_defaults(func=cmd_sub_finish)
-    for sp in (ss, st, sr, si, sd, sx, su, sf):
+    cs = sub.add_parser("codex-solve", help="Codex solvers: solve what is left of a run opened with --harness codex")
+    cs.add_argument("run_dir", nargs="?", type=Path, help="run directory; default: the run last opened or resumed")
+    cs.add_argument("--parallel", type=int, default=3, help="solvers at work at a time")
+    cs.add_argument("--limit", type=int, help="start at most this many solvers, then stop")
+    cs.add_argument("--timeout-minutes", type=int, default=120, help="stop a solver that is still working after this long")
+    cs.add_argument("--check", action="store_true",
+                    help="only write the configuration and show that the solvers are locked in; solve nothing")
+    cs.set_defaults(func=cmd_codex_solve)
+    cl = sub.add_parser("codex-login", help="Codex solvers: sign the benchmark's own Codex home in to ChatGPT, once")
+    cl.add_argument("--device-auth", action="store_true", help="sign in with a code instead of a browser on this machine")
+    cl.set_defaults(func=cmd_codex_login)
+    for sp in (cs, cl):
+        sp.add_argument("--codex", help="path to the codex command; default: the one on PATH")
+    for sp in (ss, st, sr, si, sd, sx, su, sf, cs, cl):
         sp.add_argument("--home", type=Path, default=Path.cwd(), help="repository root (where data/ and runs/ live)")
     for sp in (st, sf):
         sp.add_argument("--transcripts", type=Path,

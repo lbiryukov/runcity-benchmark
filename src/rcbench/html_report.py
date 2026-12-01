@@ -31,6 +31,9 @@ def _blocks(path: Path):
             entry = json.loads(line)
         except json.JSONDecodeError:
             continue
+        item = (entry.get("event") or {}).get("item") if isinstance(entry.get("event"), dict) else None
+        if isinstance(item, dict) and item.get("type") == "agent_message" and entry["event"].get("type") == "item.completed":
+            yield "assistant", {"type": "text", "text": item.get("text") or ""}      # a Codex solver's transcript
         message = entry.get("message") or {}
         content = message.get("content")
         if isinstance(content, list):

@@ -52,7 +52,7 @@ import re
 import threading
 import time
 from datetime import date, datetime, timezone
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
 from . import grade as G
 from . import guard
@@ -71,6 +71,9 @@ SCHEMA = 2                               # 2: ids carry the run, no coordinates,
 ARMS = ("closed", "dated", "snapshot", "live")
 WEB_ARMS = ("dated", "snapshot", "live")
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
+# Who starts the solvers: an orchestrating Claude Code session (subagents on the Claude subscription), or
+# `rcbench codex-solve` (`codex exec` processes on the ChatGPT subscription, see codex.py).
+HARNESSES = ("claude", "codex")
 RUN_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 # Which subagent solves an id. A closed id goes to an agent that has no web tools at all.
 SOLVER_AGENT = {"closed": "riddle-solver-offline", "dated": "riddle-solver", "snapshot": "riddle-solver",
@@ -129,6 +132,13 @@ def solver_wording(prompts: dict) -> str:
                          {name: text for name, text in tools.items() if name.startswith("rcbench.")})
 
 
+def task_file(home: Path, recorded: str) -> Path:
+    """A task file of a run. A run records the path it was opened with; in another copy of the repository,
+    on another machine or system, the same file is the one of that name under `data/tasks`."""
+    path = Path(recorded)
+    return path if path.exists() else home / "data" / "tasks" / PureWindowsPath(recorded).name
+
+
 def split_id(solver_id: str) -> tuple[str | None, str, str]:
     """(run id, arm, task id) of a solver id. The run id is None for an id from before ids carried it."""
     parts = solver_id.split("/")
@@ -149,9 +159,11 @@ def start_run(home: Path, task_files: list[Path], model: str, arms: tuple[str, .
               limit: int | None = None, margin_days: int = 1, quota: int | None = None, max_requests: int = 100,
               with_images: bool = False, allow_old_games: bool = False, effort: str = "xhigh",
               guard_mode: str = "model", guard_model: str = guard.DEFAULT_MODEL,
-              model_cutoff: str | None = None) -> dict:
+              model_cutoff: str | None = None, harness: str = "claude") -> dict:
     if effort not in EFFORTS:
         raise ValueError(f"effort must be one of {EFFORTS}")
+    if harness not in HARNESSES:
+        raise ValueError(f"harness must be one of {HARNESSES}")
     if guard_mode not in guard.MODES:
         raise ValueError(f"guard must be one of {guard.MODES}")
     if margin_days < MIN_MARGIN_DAYS:
@@ -176,14 +188,17 @@ def start_run(home: Path, task_files: list[Path], model: str, arms: tuple[str, .
     run_dir = Path("runs") / run_id
     (home / run_dir).mkdir(parents=True, exist_ok=False)   # a new run never inherits another run's files
     code, prompts = M.code_version(), _prompts(home)
+    if harness == "codex":
+        from . import codex                 # what a Codex solver is given besides the tools: its configuration
+        prompts["codex"] = {"config": codex.config_text(home)}
     files = {str(Path(f).resolve()): M.sha256_file(Path(f)) for f in task_files}
-    config = {"model": model, "effort": effort, "arms": list(arms), "margin_days": margin_days,
+    config = {"model": model, "harness": harness, "effort": effort, "arms": list(arms), "margin_days": margin_days,
               "max_requests": max_requests, "with_images": with_images, "allow_old_games": allow_old_games,
               "limit": limit, "model_cutoff": str(model_cutoff),
               "judge_model": "opus (pinned in .claude/agents/riddle-judge.md)",
               # what keeps the game's own pages from the solvers of the snapshot and dated arms
               "guard": guard_mode, "guard_model": guard_model if guard_mode == "model" else None}
-    run = {"schema": SCHEMA, "run_id": run_id, "run_dir": str(run_dir), "created_at": M.now(), "started_at": time.time(),
+    run = {"schema": SCHEMA, "run_id": run_id, "run_dir": run_dir.as_posix(), "created_at": M.now(), "started_at": time.time(),
            "status": "running", **config, "quota": quota,
            "config": config, "config_sha": M.fingerprint(config, code, prompts, files),
            "code": code, "environment": M.environment(), "prompts": prompts,
@@ -198,7 +213,7 @@ def start_run(home: Path, task_files: list[Path], model: str, arms: tuple[str, .
 
 def _point(home: Path, run_dir: Path) -> None:
     (home / RUN_FILE).parent.mkdir(parents=True, exist_ok=True)
-    (home / RUN_FILE).write_text(json.dumps({"run_dir": str(run_dir)}), encoding="utf-8")
+    (home / RUN_FILE).write_text(json.dumps({"run_dir": Path(run_dir).as_posix()}), encoding="utf-8")
 
 
 class Session:
@@ -240,7 +255,7 @@ class Session:
         if solver_id not in run["solver_ids"]:
             raise ToolError(f"неизвестный номер {solver_id!r}")
         _, arm, task_id = split_id(solver_id)
-        return arm, next(t for f in run["task_files"] for t in load_tasks(Path(f)) if t.id == task_id)
+        return arm, next(t for f in run["task_files"] for t in load_tasks(task_file(self.home, f)) if t.id == task_id)
 
     def _path(self, run: dict, kind: str, solver_id: str) -> Path:
         ext = "jsonl" if kind == "calls" else "json"
@@ -602,7 +617,8 @@ def resume_run(home: Path, run_dir: Path | None = None, quota: int | None = None
             _set_aside(session, run, solver_id, marker)
             retried.append(solver_id)
     files = (run.get("tasks") or {}).get("files") or {}
-    tasks_changed = sorted(f for f, sha in files.items() if not Path(f).exists() or M.sha256_file(Path(f)) != sha)
+    tasks_changed = sorted(f for f, sha in files.items()
+                           if not task_file(home, f).exists() or M.sha256_file(task_file(home, f)) != sha)
     run.setdefault("resumes", []).append({"at": M.now(), "code": code, "retried": retried,
                                           "retried_declined": retried_declined, "declined_kept": declined_kept,
                                           "wording": wording,
@@ -700,7 +716,7 @@ def finish_run(home: Path, transcripts_root: Path | None = None, run_dir: Path |
                "seconds": seconds if seconds is not None else _seconds(calls),
                "turns": solver.get("turns"),
                **{name: solver.get(name) for name in (*trace.TOKENS.values(), "thinking_tokens")},
-               "calls": str(session._path(run, "calls", solver_id).relative_to(run_dir)) if calls else None,
+               "calls": session._path(run, "calls", solver_id).relative_to(run_dir).as_posix() if calls else None,
                "guard": _guard_total(run, arm, calls),
                "transcript": [_step(c, task, arm) for c in calls],
                "trace": {role: traces[solver_id][role] for role in ("solver", "judge")},

@@ -263,6 +263,36 @@ others' spend. Report the spend of such a group once, from the first `start` sna
    (subagents that did not start, a pause, ids left unjudged, transcripts not found, a solver that
    ran at another effort). Compare arms only within the same model, effort and task set.
 
+## Runs solved by Codex
+
+A run opened with `--harness codex` has its riddles solved by OpenAI models through the Codex CLI, on the
+ChatGPT subscription, on a machine where `codex` is installed. Everything above holds, with these
+differences:
+
+- You start no solver subagents and need no `riddle-solver` agent types. One command solves what is left
+  of the run with a pool of `codex exec` processes; run it in the background and wait for it:
+
+  ```bash
+  rcbench codex-solve runs/<run> --parallel 3
+  ```
+
+  It replaces step 2 for the solvers as well: before any solver starts it renders what Codex would send
+  the model and refuses to go on if a tool outside the benchmark is offered, if the solver's instructions
+  are missing, or if Codex is not signed in. If it says Codex is not signed in, ask the user to run
+  `rcbench codex-login` themselves: it is interactive. Do not sign in for them and do not point the
+  benchmark at their everyday Codex home.
+- `--model` is the exact Codex model (`gpt-6.2-sol`), and the knowledge cutoff to check in step 4 is that
+  model's, from OpenAI's model page. Ask the user if you cannot confirm it.
+- Judging is unchanged (step 6): a `riddle-judge` subagent for every id under `to_judge`, started as the
+  solvers finish (`rcbench sub-status runs/<run>` lists them) or after the command ends.
+- If the command reports `PAUSED`, the ChatGPT subscription's limit was reached or several solvers failed
+  for reasons that are not the model's. Tell the user; once it is fixed, `rcbench sub-resume runs/<run>`
+  and the same `codex-solve` command go on from where the run stopped.
+- The usage snapshots of "Subscription usage" count the Claude subscription only: here that is the
+  judges and the leak check. Say so in the report; the ChatGPT side is not measured.
+- The rule about what you may read is the same. A Codex solver's transcript under `runs/` holds the
+  riddle; do not open it.
+
 ## Continuing a run in a later session
 
 Everything a run is lies in `runs/<run>/`. In a new session:

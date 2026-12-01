@@ -38,6 +38,20 @@ MESSAGE_KEYS = ("role", "id", "model", "stop_reason", "stop_details", "content",
 # harness writes a line of its own, under this model name, whose text names the category in square brackets.
 STOPPED, HARNESS = "refusal", "<synthetic>"
 STOP_CATEGORY = re.compile(r"\[([a-z_]+)\]")
+# A Codex solver's transcript is what `codex exec --json` printed, kept line by line under a header of ours
+# (see codex.py). The names below are Codex's own, as of codex-cli 0.172.0.
+CODEX_FORMAT = "rcbench-codex-1"
+CODEX_SAYS = {"agent_message", "reasoning", "todo_list", "error"}       # items that are not a call to anything
+# What Codex offers a model whatever the configuration: the JavaScript cell tools are called from (`exec`, with
+# `wait` for its result), which has no file system and no network, and tools that neither read a file nor
+# reach the web. Offered to every Codex solver, so being offered one is no flag; calling one, other than the
+# cell itself, is.
+CODEX_HARNESS = frozenset({
+    "exec", "wait", "request_user_input", "request_user_input_async", "send_message_to_user_async",
+    "followup_task", "interrupt_agent", "list_agents", "send_message", "spawn_agent", "wait_agent",
+    "apply_patch", "clock__curr_time", "list_mcp_resources", "list_mcp_resource_templates", "read_mcp_resource"})
+CODEX_CELL = {"exec", "wait"}
+CODEX_HARNESS_ITEMS = {"collab_tool_call": "spawn_agent"}                # sub-agents: the same tools, nothing more
 USAGE_KEYS = ("input_tokens", "output_tokens", "cache_read_input_tokens", "cache_creation_input_tokens")
 TOKENS = {"input_tokens": "input_tokens", "output_tokens": "output_tokens",
           "cache_read_input_tokens": "cache_read_tokens", "cache_creation_input_tokens": "cache_write_tokens"}
@@ -54,6 +68,8 @@ def _lines(path: Path) -> list[dict]:
 
 
 def _prompt_of(entries: list[dict]) -> str:
+    if entries and entries[0].get("format") == CODEX_FORMAT:
+        return entries[0].get("prompt") or ""
     for entry in entries[:4]:
         content = (entry.get("message") or {}).get("content")
         if entry.get("type") == "user":
@@ -136,6 +152,8 @@ def describe(entries: list[dict], role: str = "solver") -> dict:
     Works on a raw transcript and on a slim one. A turn is written as several lines, one per block, each
     repeating the turn's token counts, so tokens are counted once per message id.
     """
+    if entries and entries[0].get("format") == CODEX_FORMAT:
+        return _describe_codex(entries, role)
     models, tools, efforts, ids = [], [], [], []
     usage: dict[str, dict] = {}
     stops: set = set()             # turns a safety classifier stopped, by message id
@@ -185,6 +203,69 @@ def describe(entries: list[dict], role: str = "solver") -> dict:
     return out
 
 
+def _describe_codex(entries: list[dict], role: str) -> dict:
+    """The same summary from a Codex solver's transcript.
+
+    The model and the effort are the ones Codex was started with: its events do not say which model served a
+    turn. Tokens follow the columns of the Claude transcripts: Codex counts cached input inside its input
+    tokens, so they are taken out, and its reasoning tokens are a part of the output tokens.
+    """
+    entries = [e for e in entries if isinstance(e, dict)]
+    header = entries[0]
+    tools, ids, errors = [], [], []
+    tokens = dict.fromkeys((*TOKENS.values(), "thinking_tokens"), 0)
+    turns, failed, code = 0, False, None
+    stamps = [e["at"] for e in entries if e.get("at")] + [header["started_at"]] * bool(header.get("started_at"))
+    for entry in entries[1:]:
+        if entry.get("type") == "exit":
+            code = entry.get("code")
+        event = entry.get("event")
+        if not isinstance(event, dict):
+            continue
+        kind = event.get("type")
+        if kind in ("turn.failed", "error"):
+            failed = failed or kind == "turn.failed"
+            inner = event.get("error")
+            message = str((inner.get("message") if isinstance(inner, dict) else inner) or event.get("message") or event)
+            if message[:300] not in errors:
+                errors.append(message[:300])
+        if kind == "turn.completed":
+            turns += 1
+            used = event.get("usage") or {}
+            cached = used.get("cached_input_tokens") or 0
+            tokens["input_tokens"] += (used.get("input_tokens") or 0) - cached
+            tokens["cache_read_tokens"] += cached
+            tokens["output_tokens"] += used.get("output_tokens") or 0
+            tokens["thinking_tokens"] += used.get("reasoning_output_tokens") or 0
+        item = event.get("item")
+        if not kind or not kind.startswith("item.") or not isinstance(item, dict) or item.get("type") in CODEX_SAYS:
+            continue
+        if item.get("type") == "mcp_tool_call":
+            name = f"mcp__{item.get('server')}__{item.get('tool')}"
+            args = item.get("arguments")
+            if isinstance(args, str):
+                try:
+                    args = json.loads(args)
+                except json.JSONDecodeError:
+                    args = None
+            used_id = args.get(ID_ARGUMENT[role]) if isinstance(args, dict) else None
+            if used_id and used_id not in ids:
+                ids.append(used_id)
+        else:               # anything else Codex did for the model: a shell command, a search of its own, a patch
+            name = CODEX_HARNESS_ITEMS.get(item.get("type")) or f"codex:{item.get('type')}"
+        if name not in tools:
+            tools.append(name)
+    out = {"harness": "codex", "models": [header["model"]] if header.get("model") else [],
+           "efforts": [header["effort"]] if header.get("effort") else [], "tools": tools,
+           "tools_offered": header.get("tools_offered"), "ids_used": ids, "turns": turns,
+           "started_at": min(stamps) if stamps else None, "ended_at": max(stamps) if stamps else None, "seconds": None,
+           "classifier_stops": 0, "classifier_categories": [], "ended_by_classifier": False,
+           "exit_code": code, "failed": failed, "errors": errors, **tokens}
+    if stamps:
+        out["seconds"] = round((datetime.fromisoformat(max(stamps)) - datetime.fromisoformat(min(stamps))).total_seconds(), 1)
+    return out
+
+
 def find(root: Path, started_at: float) -> dict[str, Path]:
     """Prompt -> newest transcript started with it since the run opened."""
     found: dict[str, Path] = {}
@@ -227,12 +308,17 @@ def collect(run_dir: Path, ids: dict[str, str], root: Path, started_at: float, m
                 continue
             entries = _lines(dst)
             seen = describe(entries, role)
-            info[role] = {"transcript": str(dst.relative_to(run_dir)), "prompt": _prompt_of(entries), **seen}
+            info[role] = {"transcript": dst.relative_to(run_dir).as_posix(), "prompt": _prompt_of(entries), **seen}
+            # What comes with Codex and cannot be switched off is not a way to an answer. Calling it is still
+            # recorded, so that such a task is left out of the clean score; it does not void the task.
+            comes_with = CODEX_HARNESS if seen.get("harness") == "codex" else frozenset()
             for tool in seen["tools"]:
-                if tool not in ALLOWED[role]:
+                if tool in comes_with - CODEX_CELL:
+                    info["flags"].append(f"{role} used a tool of the Codex harness: {tool}")
+                elif tool not in ALLOWED[role] and tool not in comes_with:
                     info["flags"].append(f"{role} called a tool outside the benchmark: {tool}")
             for tool in seen["tools_offered"] or []:
-                if tool not in ALLOWED[role] and tool not in seen["tools"]:
+                if tool not in ALLOWED[role] and tool not in comes_with and tool not in seen["tools"]:
                     info["flags"].append(f"{role} was offered a tool outside the benchmark: {tool}")
             for other in seen["ids_used"]:
                 if other != sid:
