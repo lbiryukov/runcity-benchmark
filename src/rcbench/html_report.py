@@ -359,6 +359,7 @@ details summary { cursor: pointer; color: var(--accent); }
       решение из последнего прогона; в фильтре по прогонам решения выбранных прогонов складываются.</p>
     <div class="legend" id="bars-legend"></div>
     <div class="tablewrap" id="bars"></div>
+    <p class="sub" id="bars-note" style="margin:10px 0 0" hidden></p>
   </section>
 
   <section class="card">
@@ -519,23 +520,23 @@ function bindTips(root) {
 }
 
 // ---------- chart 1: bars ----------
-// One game: a column per model and level; the wide light bar is the share with the web, the narrow dark one
-// in front of it the share without, so both show whichever is higher.
+// One game: a column per model and level. The dark part is the share without the web, the light part on top of
+// it what the web adds; where the web gave less, a light line across the dark column marks its share. The
+// numbers stand in two rows under the axis, so nothing is written on the columns.
 function drawLevelBars() {
-  const R = rows(), el = document.getElementById("bars");
+  const R = rows(), el = document.getElementById("bars"), note = document.getElementById("bars-note");
   const models = D.models.filter(m => R.some(r => r.model === m));
   const levels = [...LEVELS.map(k => ({name: lname(k), short: lshort(k), has: t => t.level === k})),
                   {name: "Все загадки", short: "Все", has: () => true}];
   levels.forEach(lv => { lv.n = D.tasks.filter(lv.has).length; });
   document.getElementById("bars-group").hidden = false;
   document.querySelectorAll("#bars-group button").forEach(b => b.setAttribute("aria-pressed", b.dataset.group === barGroup));
+  const others = [...new Set(D.tasks.filter(t => t.level == null).flatMap(t => t.routes || []))].sort();
   document.getElementById("bars-sub").textContent =
     "Доля загадок, где судья признал место верным (correct)." + (S.levels.length ? ` Категория загадки — самая лёгкая из ${S.levels.join(", ")}, ` +
-    "в маршруте которой она есть, поэтому группы не пересекаются." : "") + " Сбои инфраструктуры и ответы без вердикта в знаменатель не входят.";
-  document.getElementById("bars-legend").innerHTML =
-    `<span><i style="background:var(--net-off)"></i>${esc(alabel("closed"))}</span>` +
-    `<span><i style="background:var(--net-on)"></i>${esc(alabel("dated"))}</span>` +
-    `<span>над столбиком: ${esc(alabel("closed"))} → ${esc(alabel("dated"))}, %</span>`;
+    "в маршруте которой она есть, поэтому группы не пересекаются." : "") +
+    (LEVELS.includes(null) ? ` «${OTHER}» — загадки, которых в этих маршрутах нет: они стоят только в ${others.join(", ")}.` : "");
+  note.hidden = true;
   if (!models.length) { el.innerHTML = '<div class="empty">Нет данных</div>'; return; }
   const share = (m, lv, arm) => {
     const sub = R.filter(r => r.model === m && r.arm === arm && lv.has(TASKS[r.task] || {}) && scored(r));
@@ -545,38 +546,65 @@ function drawLevelBars() {
   };
   const byLevel = barGroup === "level";
   const outer = byLevel ? levels : models, inner = byLevel ? models : levels;
-  const L = 44, T = 26, plotH = 210, B = 56, pad = 28;
-  const groupW = Math.max((760 - L) / outer.length, inner.length * 70 + pad), W = L + groupW * outer.length, H = T + plotH + B;
-  const slot = (groupW - pad) / inner.length, barW = Math.min(40, slot - 14), inW = Math.round(barW * 0.5);
-  const y = v => T + plotH * (1 - v), base = y(0);
-  const bar = (x, w, v, fill) => {
-    const h = v * plotH, top = y(v), r = Math.min(4, h, w / 2);
-    return h > 0 ? `<path d="M${x},${base} V${top + r} Q${x},${top} ${x + r},${top} H${x + w - r} Q${x + w},${top} ${x + w},${top + r} V${base} Z" fill="${fill}"/>` : "";
+  const L = 140, T = 12, plotH = 200, slot = 50, pad = 30, barW = 30;
+  const groupW = inner.length * slot + pad, W = L + groupW * outer.length, base = T + plotH, H = base + 104;
+  const y = v => T + plotH * (1 - v);
+  // a column part from v0 up to v1, rounded at the top when nothing stands on it
+  const part = (x, v0, v1, fill, round) => {
+    const bottom = y(v0) - (v0 > 0 ? 2 : 0), top = y(v1), h = bottom - top, r = round ? Math.min(4, h, barW / 2) : 0;
+    return h >= 1 ? `<path d="M${x},${bottom} V${top + r} Q${x},${top} ${x + r},${top} H${x + barW - r} Q${x + barW},${top} ${x + barW},${top + r} V${bottom} Z" fill="${fill}"/>` : "";
   };
-  const num = st => st ? Math.round(st.v * 100) : "—";
   const line = (arm, st) => `${esc(alabel(arm))}: ${st ? `${st.ok} из ${st.n} (${pct(st.v)}), рядом: ${st.part}` : "нет данных"}`;
-  let s = `<svg viewBox="0 0 ${W} ${H}" style="max-width:${Math.max(860, W)}px;min-width:${Math.min(W, 900)}px" role="img" aria-label="Доля решённых загадок по категориям и моделям, без интернета и с интернетом">`;
+  const short = [];              // shares counted over fewer riddles than the group has
+  let lower = false;
+  const num = (st, m, lv, arm) => {
+    if (!st) return "—";
+    if (st.n < lv.n) short.push(`${mlabel(m)} · ${lv.name} · ${alabel(arm)} — ${st.n} из ${lv.n}`);
+    return Math.round(st.v * 100) + (st.n < lv.n ? "*" : "");
+  };
+  let s = `<svg viewBox="0 0 ${W} ${H}" style="max-width:${W}px;min-width:${Math.min(W, 900)}px" role="img" aria-label="Доля решённых загадок по категориям и моделям, без интернета и с интернетом">`;
   for (const g of [0, .25, .5, .75, 1]) {
     s += `<line x1="${L}" x2="${W}" y1="${y(g)}" y2="${y(g)}" stroke="var(${g ? "--grid" : "--axis"})"/>`;
-    s += `<text x="${L - 8}" y="${y(g) + 4}" text-anchor="end">${g * 100}%</text>`;
+    s += `<text x="${L - 10}" y="${y(g) + 4}" text-anchor="end">${g * 100}%</text>`;
   }
+  s += `<rect x="0" y="${base + 30}" width="${W}" height="44" rx="6" fill="var(--wash)"/>`;
+  [["dated", "--net-on", 48], ["closed", "--net-off", 67]].forEach(([arm, color, dy]) => {
+    s += `<rect x="10" y="${base + dy - 10}" width="10" height="10" rx="3" fill="var(${color})"/>` +
+         `<text x="26" y="${base + dy}">${esc(alabel(arm))}, %</text>`;
+  });
   outer.forEach((o, i) => {
     const gx = L + i * groupW + pad / 2;
     inner.forEach((n, j) => {
       const m = byLevel ? n : o, lv = byLevel ? o : n;
       const off = share(m, lv, "closed"), on = share(m, lv, "dated");
-      const cx = gx + j * slot + slot / 2, x = cx - barW / 2;
-      const tipHtml = `<b>${esc(mlabel(m))} · ${esc(lv.name)}</b><br>${line("closed", off)}<br>${line("dated", on)}`;
-      s += `<g data-tip="${esc(tipHtml)}"><rect x="${cx - slot / 2}" y="${T - 20}" width="${slot}" height="${plotH + 40}" fill="transparent"/>`;
-      if (on) s += bar(x, barW, on.v, "var(--net-on)");
-      if (off) s += bar(cx - inW / 2, inW, off.v, "var(--net-off)");
-      if (on || off) s += `<text class="val" x="${cx}" y="${y(Math.max(on ? on.v : 0, off ? off.v : 0)) - 6}" text-anchor="middle">${num(off)} → ${num(on)}</text>`;
-      s += `<text x="${cx}" y="${base + 17}" text-anchor="middle">${esc(byLevel ? mlabel(n) : n.short)}</text></g>`;
+      const cx = gx + j * slot + slot / 2, x = cx - barW / 2, v0 = off ? off.v : 0;
+      const tipHtml = `<b>${esc(mlabel(m))} · ${esc(lv.name)}</b><br>${line("dated", on)}<br>${line("closed", off)}`;
+      s += `<g data-tip="${esc(tipHtml)}"><rect x="${cx - slot / 2}" y="${T}" width="${slot}" height="${H - T}" fill="transparent"/>`;
+      if (off) s += part(x, 0, off.v, "var(--net-off)", !(on && on.v > off.v));
+      if (on && on.v > v0) s += part(x, v0, on.v, "var(--net-on)", true);
+      if (on && off && on.v < off.v) {
+        lower = true;
+        s += `<rect x="${x - 3}" y="${y(on.v) - 2.5}" width="${barW + 6}" height="5" rx="2.5" fill="var(--net-on)" stroke="var(--surface)" stroke-width="1.5"/>`;
+      }
+      s += `<text x="${cx}" y="${base + 18}" text-anchor="middle">${esc(byLevel ? mlabel(n) : n.short)}</text>` +
+           `<text class="val" x="${cx}" y="${base + 48}" text-anchor="middle">${num(on, m, lv, "dated")}</text>` +
+           `<text class="val" x="${cx}" y="${base + 67}" text-anchor="middle">${num(off, m, lv, "closed")}</text></g>`;
     });
-    s += `<text x="${gx + (groupW - pad) / 2}" y="${base + 40}" text-anchor="middle" style="fill:var(--ink);font-size:13px">${esc(byLevel ? o.name : mlabel(o))}` +
-         (byLevel ? `<tspan style="fill:var(--ink-2);font-size:12px"> · ${o.n}</tspan>` : "") + `</text>`;
+    if (i) s += `<line x1="${gx - pad / 2}" x2="${gx - pad / 2}" y1="${base + 6}" y2="${base + 98}" stroke="var(--grid)"/>`;
+    s += `<text x="${gx + (groupW - pad) / 2}" y="${base + 94}" text-anchor="middle" style="fill:var(--ink);font-size:13px;font-weight:600">${esc(byLevel ? o.name : mlabel(o))}` +
+         (byLevel ? `<tspan style="fill:var(--ink-2);font-size:12px;font-weight:400"> · ${o.n}</tspan>` : "") + `</text>`;
   });
   el.innerHTML = s + "</svg>"; bindTips(el);
+  document.getElementById("bars-legend").innerHTML =
+    `<span><i style="background:var(--net-off)"></i>${esc(alabel("closed"))}</span>` +
+    `<span><i style="background:var(--net-on)"></i>${esc(alabel("dated"))}: верх столбика</span>` +
+    (byLevel ? `<span>число после названия группы — сколько в ней загадок</span>` : "") +
+    (lower ? `<span><i style="background:var(--net-on);width:16px;height:5px;vertical-align:2px"></i>${esc(alabel("dated"))} вышло ниже, чем без него</span>` : "");
+  if (short.length) {
+    note.hidden = false;
+    note.textContent = "* Доля посчитана не по всем загадкам группы: решения, оборванные сбоем инфраструктуры или лимитом подписки, " +
+      "в знаменатель не входят. " + short.join("; ") + ".";
+  }
 }
 document.querySelectorAll("#bars-group button").forEach(b => b.onclick = () => { barGroup = b.dataset.group; drawLevelBars(); });
 

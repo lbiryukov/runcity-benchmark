@@ -32,9 +32,11 @@ built from the same `runs.txt` with `--game 2026`. It has no filter (the newest 
 riddle is taken) and no `live` arm; `closed` and `dated` are named «без интернета» and «с интернетом». Every
 riddle carries a category: the easiest of Sphinx Light, Middle and Pro whose route has it (`LEVELS` in
 `html_report.py`, by the route slugs of `data/tasks/2026.jsonl`), or «Другие категории» when it is on none of
-them. The bars show one column per model and category, the wide light bar the share with the web and the
-narrow dark one the share without, grouped by category or, on a switch, by model; the heatmap has a category
-switch; the table has a category column. The builder reads the routes from the task file itself and prints
+them. The bars show one column per model and category: the dark part is the share without the web, the light
+part on top of it what the web adds (a light line across the column where the web gave less), with both numbers
+in two rows under the axis, grouped by category or, on a switch, by model. A share counted over fewer riddles
+than its group has (an answer lost to an infrastructure fault is left out) is starred and named under the
+chart. The heatmap has a category switch; the table has a category column. The builder reads the routes from the task file itself and prints
 how many riddles each category and route got: check the counts, do not open the task file.
 
 ## Rules
