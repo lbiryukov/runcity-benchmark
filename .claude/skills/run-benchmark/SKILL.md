@@ -207,6 +207,11 @@ others' spend. Report the spend of such a group once, from the first `start` sna
    - If a subagent did not start or died for a reason that is not the model's (an error from the
      Agent tool, a usage limit, a crashed session), record it yourself:
      `rcbench sub-infra <id> "<what happened>"`. Do not leave it to count as an unsolved riddle.
+     The command reads the solver's transcript first: a solver that had run into its output limit
+     (a turn ended with `max_tokens`) and gave no answer is recorded as `exhausted`, not as an
+     infrastructure failure. That riddle is unsolved (`no_answer`), whatever stopped the solver
+     afterwards, and the id is not run again; the command says so. `sub-status` lists such ids
+     under `exhausted` and finds the ones nobody recorded.
    - A solver that ends with `API Error: … safeguards flagged this message` (with
      `Details: [reasoning_extraction]` or another category) was stopped by a safety classifier of
      the API. That is neither the model failing nor the infrastructure. Record it with the error
