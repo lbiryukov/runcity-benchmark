@@ -28,9 +28,28 @@ share solved.
 - **By run**: each run is named by game, model and arms; the newest run of each model in each game
   starts selected, and the selected runs' answers add up (several marks in a cell).
 
+## The page of one game
+
+`report-spb.html`, next to `report.html`, is the same page about the St Petersburg game alone (slug `2026`),
+built from the same `runs.txt` with `--game 2026`. It has no filter (the newest run of each model, arm and
+riddle is taken) and no `live` arm; `closed` and `dated` are named «без интернета» and «с интернетом». Every
+riddle carries a category: the easiest of Sphinx Light, Middle and Pro whose route has it (`LEVELS` in
+`html_report.py`, by the route slugs of `data/tasks/2026.jsonl`), or «Другие категории» when it is on none of
+them. The bars show one column per model and category: the dark part is the share without the web, the light
+part on top of it what the web adds (a light line across the column where the web gave less), with both numbers
+in two rows under the axis, grouped by category or, on a switch, by model. A share counted over fewer riddles
+than its group has (an answer lost to an infrastructure fault is left out) is starred and named under the
+chart. A model that ran in one arm only (the Codex runs have no web arm yet) has a column of that one part and a dash
+for the other. The groups go on as many rows as the page's width needs, and a model is named in two lines
+(«Astra» over «GPT-6.2»), so the chart stays readable with many models. The heatmap has a category switch
+next to the family switch; the table has a category column, gives a model columns only for the arms it ran
+in, and closes its columns up when there are many. The builder reads the routes from the task file itself and prints
+how many riddles each category and route got: check the counts, do not open the task file.
+
 ## Rules
 
-- **The report holds the organisers' keys** (the «Отгадка» in every card) and the riddles. It is
+- **The report holds the organisers' keys** (the «Отгадка» in every card) and the riddles; so does
+  `report-spb.html`, and every rule here is about both. It is
   committed (not ignored) because the repository is private, like `data/tasks/`; it must never be published
   outside it (no Artifact, Drive, mail or gist). Do not read `report.html` into your context: it
   is built from data, and checking it needs the counts the command prints and a render, not its text.
@@ -60,9 +79,13 @@ share solved.
    ```
    (`PYTHONPATH=src python3 -m rcbench.cli html-report …` if the package is not installed.) It prints
    how many runs, riddles and answers went in; check them against `runs.txt` and the runs' size.
+   When a run of the St Petersburg game changed, or the page itself did, rebuild its page too:
+   ```bash
+   rcbench html-report $(grep -v '^\s*#' .claude/skills/benchmark-report/runs.txt) --game 2026 --out .claude/skills/benchmark-report/report-spb.html
+   ```
 4. Render it once with Playwright (light and dark, and a card opened) and check there are no page errors
    and nothing overlaps. Look at the screenshots without expanding «Отгадка».
-5. Commit `runs.txt`, `report.html` and the runs brought in, on a branch with a draft pull request,
+5. Commit `runs.txt`, `report.html`, `report-spb.html` if rebuilt, and the runs brought in, on a branch with a draft pull request,
    and send the user the file.
 
 ## Changing the page
@@ -71,4 +94,4 @@ The page is `TEMPLATE` in `src/rcbench/html_report.py`, the data behind it `coll
 file; tests are in `tests/test_html_report.py`. The share of riddles solved uses the same denominator
 as `grade.summarize`: infrastructure failures and answers without a verdict are left out, a missing
 answer and a solver that used a forbidden tool count as failures. Text on the page is in Russian.
-After a change, rebuild the report from `runs.txt` and commit it with the change.
+After a change, rebuild both pages from `runs.txt` and commit them with the change.
