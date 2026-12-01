@@ -4,7 +4,7 @@
   "run_dir": "runs/20261201-192318-sub-gpt-6.2-sol",
   "created_at": "2026-12-01T19:23:18+00:00",
   "started_at": 1796152998.7095242,
-  "status": "incomplete",
+  "status": "completed",
   "model": "gpt-6.2-sol",
   "harness": "codex",
   "effort": "xhigh",
@@ -227,7 +227,7 @@
     "needs an external page": 1
   },
   "notes": [],
-  "updated_at": "2026-12-01T20:18:44+00:00",
+  "updated_at": "2026-12-01T20:39:53+00:00",
   "usage": {
     "five_hour": {
       "spent_pct": 0.0,
