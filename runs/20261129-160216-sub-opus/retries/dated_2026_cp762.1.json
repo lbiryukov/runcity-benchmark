@@ -1,0 +1,1 @@
+{"reason": "Perplexity search: HTTP 401, the key is rejected or the account is out of credit: Error code: 401 - {'error': {'message': 'You exceeded your current quota, add credits at https://console.perplexity.ai/project/billing.', 'type': 'insufficient_quota', 'code': 401}}", "at": "2026-11-30T02:20:55+00:00"}

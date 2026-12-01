@@ -1,0 +1,1 @@
+{"leak": false, "reason": "Это афиша кинотеатра о фильме «Бегущая» с расписанием сеансов, без связи с игрой, текстом КП или вопросом на месте.", "url": "https://afisha.yandex.ru/saint-petersburg/cinema/begushchaia?lon=61&source=place", "task": "2026/cp702", "model": "haiku", "version": 1, "at": "2026-11-29T17:07:52+00:00"}
