@@ -336,7 +336,7 @@ def cmd_codex_login(a: argparse.Namespace) -> None:
     into = codex.write_config(a.home)
     print(f"Signing Codex in for the benchmark; its home is {into} (your everyday Codex home is not touched).")
     done = subprocess.run([binary, "login", *(["--device-auth"] if a.device_auth else [])],
-                          env={**os.environ, "CODEX_HOME": str(into)})
+                          env=codex._env())
     ok, said = codex.signed_in(binary)
     print(said or ("signed in" if ok else "not signed in"))
     raise SystemExit(0 if ok and done.returncode == 0 else 1)

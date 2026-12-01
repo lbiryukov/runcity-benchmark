@@ -47,6 +47,8 @@ ALL_TOOLS = ("get_task", "web_search", "read_pages", "submit_answer")
 FEATURES_OFF = ("shell_tool", "unified_exec", "view_image", "image_generation", "apps", "plugins", "memories",
                 "browser_use", "computer_use", "skill_search", "tool_suggest", "goals", "hooks", "sleep_tool")
 HARNESS_TOOLS = trace.CODEX_HARNESS      # what Codex offers whatever the configuration says
+SUBSCRIPTION = "Logged in using ChatGPT"   # what `codex login status` prints for a ChatGPT sign-in, and only for it
+API_KEYS = ("OPENAI_API_KEY", "CODEX_API_KEY", "OPENAI_BASE_URL")
 PROBE = "preflight"                       # the prompt of the rendering: plain ASCII, it is never sent to a model
 LIMIT = re.compile(r"usage limit|usage_limit|rate limit reached", re.I)
 STDERR_KEPT = 4000
@@ -138,9 +140,15 @@ def overrides(model: str, effort: str, offline: bool) -> list[str]:
             "-c", f"mcp_servers.{SERVER}.env.RCBENCH_TOOLS='{','.join(tools)}'"]
 
 
+def _env() -> dict:
+    """The environment Codex is started in: the benchmark's own Codex home, and no API key. With a key in
+    reach Codex could bill the API by the token; the solvers are to run on the ChatGPT subscription only."""
+    env = {k: v for k, v in os.environ.items() if k.upper() not in API_KEYS}
+    return {**env, "CODEX_HOME": str(codex_home())}
+
+
 def _run(command: list[str], cwd: Path, timeout: int = 120, **kw) -> subprocess.CompletedProcess:
-    env = {**os.environ, "CODEX_HOME": str(codex_home())}
-    return subprocess.run(command, cwd=cwd, env=env, capture_output=True, text=True, encoding="utf-8",
+    return subprocess.run(command, cwd=cwd, env=_env(), capture_output=True, text=True, encoding="utf-8",
                           errors="replace", timeout=timeout, **kw)
 
 
@@ -152,9 +160,11 @@ def version(binary: str) -> str | None:
 
 
 def signed_in(binary: str) -> tuple[bool, str]:
+    """Whether Codex is signed in with a ChatGPT account, and what it said. A sign-in of any other kind (an
+    API key, an access token) does not count: it is billed by the token, not covered by the subscription."""
     done = _run([binary, "login", "status"], Path.cwd(), 60)
     text = (done.stdout + done.stderr).strip()
-    return done.returncode == 0 and "not logged in" not in text.lower(), text
+    return done.returncode == 0 and SUBSCRIPTION in text, text
 
 
 def offered(rendered: list[dict]) -> list[str] | None:
@@ -221,8 +231,9 @@ def prepare(home: Path, run: dict, binary: str, out=print) -> dict[bool, list[st
     kinds = sorted({arm == "closed" for arm in run["arms"]})
     ok, said = signed_in(binary)
     if not ok:
-        raise CodexError(f"Codex is not signed in in {into} ({said or 'no answer'}). Sign in once with "
-                         f"`rcbench codex-login`: it opens the ChatGPT sign-in for the benchmark's own Codex home")
+        raise CodexError(f"Codex is not signed in with a ChatGPT account in {into} ({said or 'no answer'}). The "
+                         f"solvers run on the ChatGPT subscription only. Sign in once with `rcbench codex-login`: "
+                         f"it opens the ChatGPT sign-in for the benchmark's own Codex home")
     tools = {}
     keep = home / run["run_dir"] / "codex"
     keep.mkdir(exist_ok=True)
@@ -276,7 +287,7 @@ def solve_one(home: Path, run: dict, solver_id: str, binary: str, tools: list[st
     lock, stderr = threading.Lock(), []
     with tempfile.TemporaryDirectory(prefix="rcbench-codex-") as empty:     # nothing to read where the solver stands
         try:
-            process = subprocess.Popen(command, cwd=empty, env={**os.environ, "CODEX_HOME": str(codex_home())},
+            process = subprocess.Popen(command, cwd=empty, env=_env(),
                                        stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                        text=True, encoding="utf-8", errors="replace")
         except OSError as e:

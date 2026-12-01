@@ -603,6 +603,9 @@ rcbench codex-solve runs/<запуск> --parallel 3
   не используется: её `AGENTS.md`, плагины, навыки и память попали бы к решателю (проверено: общий `AGENTS.md`
   подхватывается даже при `project_doc_max_bytes = 0`). `config.toml` в этой папке переписывается перед каждым
   запуском и сохраняется в `run.json` (`prompts.codex.config`).
+- **Только подписка.** `codex-solve` не начнёт работу, если `codex login status` отвечает не `Logged in using
+  ChatGPT`: вход по API-ключу или токену оплачивается по токенам. Переменные `OPENAI_API_KEY`, `CODEX_API_KEY` и
+  `OPENAI_BASE_URL` из окружения Codex не передаются.
 - **Что отключено.** Shell (`shell_tool`, `unified_exec`), встроенный поиск (`web_search = "disabled"`),
   картинки, плагины, приложения, память, навыки, браузер; песочница `read-only`, рабочая папка пустая и
   временная. Из серверов инструментов подключён один `rcbench`; в режиме `closed` он запускается с

@@ -31,7 +31,7 @@ def say(event): print(json.dumps(event, ensure_ascii=False), flush=True)
 if args == ["--version"]:
     print("codex-cli fake")
 elif args[:2] == ["login", "status"]:
-    print("Not logged in" if mode == "signed-out" else "Logged in using ChatGPT")
+    print({"signed-out": "Not logged in", "api-key": "Logged in using an API key - sk-...1234"}.get(mode, "Logged in using ChatGPT"))
     sys.exit(mode == "signed-out")
 elif args[:2] == ["debug", "prompt-input"]:
     nested = ["apply_patch", "clock__curr_time"] + (["exec_command"] if mode == "shell-offered" else [])
@@ -196,7 +196,7 @@ def test_a_run_for_claude_subagents_is_not_solved_by_codex(home, binary):
 
 def test_no_solver_starts_unless_codex_is_signed_in_and_locked_in(home, binary, monkeypatch):
     run = open_run(home)
-    for mode, message in (("signed-out", "codex-login"), ("shell-offered", "outside the benchmark: exec_command"),
+    for mode, message in (("signed-out", "codex-login"), ("api-key", "ChatGPT subscription only"), ("shell-offered", "outside the benchmark: exec_command"),
                           ("no-instructions", "instructions are not in")):
         monkeypatch.setenv("FAKE_CODEX", mode)
         with pytest.raises(codex.CodexError, match=message):
@@ -273,6 +273,14 @@ def test_the_tools_that_come_with_codex_are_not_a_flag_until_called(home):
     assert info["solver"]["seconds"] == 60.0 and info["solver"]["tools"] == ["mcp__rcbench__get_task"]
     assert info["flags"] == ["solver was offered a tool outside the benchmark: exec_command",
                              "solver used an id that is not its own: r/closed/x/cp2"]
+
+
+def test_codex_is_started_without_an_api_key_in_reach(monkeypatch):
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test")
+    monkeypatch.setenv("CODEX_API_KEY", "sk-test")
+    env = codex._env()
+    assert "OPENAI_API_KEY" not in env and "CODEX_API_KEY" not in env
+    assert env["CODEX_HOME"] == str(codex.codex_home()) and "PATH" in env
 
 
 def test_offered_reads_the_tools_inside_the_cell_too():
