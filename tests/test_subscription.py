@@ -167,7 +167,7 @@ def test_status_and_results(home):
     s.call("read_pages", S, urls=["https://example.org/a"])
     answer(s, S)
     assert status(home) == {"paused": None, "paused_all_arms": False, "to_solve": [C3, S3], "to_retry": [], "to_judge": [C, S],
-                            "declined": []}
+                            "declined": [], "exhausted": []}
     s.submit_verdict(C, "partial", "different", True, "к")
     s.submit_verdict(S, "correct", "matches", False, "к")
     assert status(home)["to_judge"] == []
@@ -932,3 +932,49 @@ def test_a_classifier_stop_shows_in_the_transcript_and_flags_the_id(home, tmp_pa
     # an answer given after a stop is an answer, but not one to take without a look
     assert went_on["status"] == "answered"
     assert went_on["flags"] == ["solver was stopped by a safety classifier: 1 turn(s), then went on"]
+
+
+def thinking_transcript(root, agent_id, sid, limit_stops):
+    """A solver's transcript in which turns run into the output limit and the harness tells the model to go on."""
+    path = root / "proj" / "sess" / "subagents" / f"agent-{agent_id}.jsonl"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    turn = lambda n, stop, content: {   # noqa: E731
+        "type": "assistant", "timestamp": f"2026-11-29T16:{10 + n:02d}:00.000Z", "effort": "xhigh",
+        "message": {"role": "assistant", "id": f"msg_{n}", "model": "claude-fable-5-2", "stop_reason": stop,
+                    "content": content, "usage": {"input_tokens": 2, "output_tokens": 128000}}}
+    lines = [{"type": "user", "timestamp": "2026-11-29T16:03:00.000Z", "message": {"role": "user", "content": f"Номер задачи: {sid}"}},
+             turn(0, "tool_use", [{"type": "tool_use", "name": "mcp__rcbench__get_task", "input": {"task_id": sid}}])]
+    for n in range(limit_stops):
+        lines += [turn(n + 1, "max_tokens", [{"type": "thinking", "thinking": ""}]),
+                  {"type": "user", "isMeta": True, "message": {"role": "user", "content": "Output token limit hit. Resume directly"}}]
+    path.write_text("\n".join(json.dumps(x, ensure_ascii=False) for x in lines) + "\n", encoding="utf-8")
+
+
+def test_a_solver_that_spent_its_output_limit_without_an_answer_failed_the_riddle(home, tmp_path):
+    run = open_run(home)
+    C, S = ids(run)
+    C3, S3 = ids(run, 703)
+    s, root = Session(home), tmp_path / "projects"
+    for sid in (C, S, C3):
+        s.call("get_task", sid)
+    thinking_transcript(root, "a1", C, limit_stops=2)       # thought past the limit twice, then a usage limit ended it
+    thinking_transcript(root, "a2", S, limit_stops=0)       # was only cut off by the usage limit
+    thinking_transcript(root, "a3", S3, limit_stops=1)      # the operator stopped it and nothing was recorded
+    record = mark_infra(home, C, "usage limit reached", root)
+    assert record["stops"] == 2 and "usage limit reached" in record["reason"]
+    assert mark_infra(home, S, "usage limit reached", root) is None
+    state = status(home)
+    assert state["to_retry"] == [S] and state["exhausted"] == [C] and C not in state["to_solve"]
+    _, rows = finish_run(home, root)
+    by = {r["solver_id"]: r for r in rows}
+    assert by[C]["status"] == "no_answer" and by[C]["exhausted"]["stops"] == 2 and "output limit" in by[C]["error"]
+    assert by[S]["status"] == "infra_error" and by[S3]["status"] == "no_answer" and by[C3]["status"] == "no_answer"
+    assert "exhausted" not in by[C3] and by[C]["trace"]["solver"]["output_limit_stops"] == 2
+    state = status(home)                                    # an id nobody recorded is found by its transcript
+    assert state["exhausted"] == [C, S3] and S3 not in state["to_solve"]
+    resume_run(home)                                        # only the interrupted id goes back in the queue
+    assert status(home)["to_solve"] == [S] and status(home)["exhausted"] == [C, S3]
+    redo(home, S3, "the operator wants another try")        # and the operator can still put one back
+    assert status(home)["to_solve"] == [S3, S] or status(home)["to_solve"] == [S, S3]
+    answer(s, C)                                            # an answer that comes after all stands
+    assert status(home)["exhausted"] == [] and C in status(home)["to_judge"]

@@ -30,6 +30,11 @@ Time Machine requests, which belongs to the account. A run that stopped, for
 whatever reason, is continued from its directory (`rcbench sub-resume`), and what
 was done is not done again.
 
+A solver that ran into its output limit and gave no answer has failed the riddle, whatever stopped it
+afterwards: a turn that ends on the limit is told to go on, so such a solver thinks until a usage limit or the
+operator ends it, and that end is not what kept the answer from coming. It is recorded as `exhausted`, scores
+as an unsolved riddle (`no_answer`) and is not run again.
+
 Four things are kept apart from "the solver failed":
 - an infrastructure failure of the web tools interrupts the id; it is run again later and scores nothing;
 - a spent budget or a rejected key pauses the whole run and notifies the operator;
@@ -462,16 +467,21 @@ def status(home: Path, run_dir: Path | None = None) -> dict:
     interrupted = [i for i in run["solver_ids"] if session.stored(run, "interrupted", i)]
     answered = [i for i in run["solver_ids"] if session.stored(run, "answers", i)]
     declined = [i for i in run["solver_ids"] if session.stored(run, "declined", i) and i not in interrupted]
+    exhausted = [i for i in run["solver_ids"] if session.stored(run, "exhausted", i)
+                 and i not in interrupted and i not in answered]
     return {"paused": (run.get("pause") or {}).get("reason"),
             "paused_all_arms": bool((run.get("pause") or {}).get("soft")),
             # whether an id was started is asked of the file, not of its records: a log that cannot be read
             # must not take the status of the whole run down with it
             "to_solve": [i for i in run["solver_ids"]
-                         if not session.started(run, i) and i not in interrupted and i not in declined],
+                         if not session.started(run, i) and i not in interrupted and i not in declined
+                         and i not in exhausted],
             "to_retry": interrupted,
             "to_judge": [i for i in answered if not session.stored(run, "verdicts", i)],
             # stopped by a safety classifier before an answer: not solved again under the same wording
-            "declined": declined}
+            "declined": declined,
+            # ran into the output limit and gave no answer: an unsolved riddle, not solved again
+            "exhausted": exhausted}
 
 
 def solver_agent(solver_id: str) -> str:
@@ -479,13 +489,35 @@ def solver_agent(solver_id: str) -> str:
     return SOLVER_AGENT[split_id(solver_id)[1]]
 
 
-def mark_infra(home: Path, solver_id: str, reason: str) -> None:
-    """The orchestrator's way to say a subagent died for reasons that are not the model's (usage limit, crash)."""
+def _exhaust(session: Session, run: dict, solver_id: str, stops: int, then: str | None = None) -> dict:
+    """Record that the solver ran into its output limit and gave no answer: the riddle is unsolved, the id is
+    not run again, and whatever ended the solver afterwards is kept as a note, not as the cause."""
+    marker = session._path(run, "interrupted", solver_id)
+    if marker.exists():
+        marker.unlink()
+    record = {"kind": "exhausted", "stops": stops, "at": M.now(),
+              "reason": f"the solver ran into its output limit {stops} time(s) and gave no answer"
+                        + (f"; it was then stopped: {then}" if then else "")}
+    session._store(run, "exhausted", solver_id, record)
+    return record
+
+
+def mark_infra(home: Path, solver_id: str, reason: str, transcripts_root: Path | None = None) -> dict | None:
+    """The orchestrator's way to say a subagent died for reasons that are not the model's (usage limit, crash).
+
+    A solver that had run into its output limit by then did not lose its answer to that death: it is recorded
+    as exhausted, an unsolved riddle, and the record is returned. Otherwise the id is interrupted and run again.
+    """
     session = Session(home)
     run, _, _ = session.locate(solver_id)
     if session.stored(run, "answers", solver_id):
         raise ValueError(f"{solver_id} has a recorded answer; it is not an infrastructure failure")
+    stops = trace.output_limit_stops(home / run["run_dir"], solver_id, local_name(solver_id),
+                                     transcripts_root or Path.home() / ".claude" / "projects", run.get("started_at", 0.0))
+    if stops:
+        return _exhaust(session, run, solver_id, stops, reason)
     session.interrupt(run, solver_id, reason)
+    return None
 
 
 def mark_declined(home: Path, solver_id: str, reason: str) -> dict:
@@ -554,9 +586,9 @@ def redo(home: Path, solver_id: str, reason: str) -> None:
     does not stand, for example an answer given after a safety classifier had stopped the solver mid-way."""
     session = Session(home)
     run, _, _ = session.locate(solver_id)
-    if not session.started(run, solver_id):
+    if not session.started(run, solver_id) and not session.stored(run, "exhausted", solver_id):
         raise ValueError(f"{solver_id} has no attempt to set aside")
-    for kind in ("interrupted", "declined"):
+    for kind in ("interrupted", "declined", "exhausted"):
         marker = session._path(run, kind, solver_id)
         if marker.exists():
             marker.unlink()         # the record written below says why the attempt was set aside
@@ -600,6 +632,7 @@ def resume_run(home: Path, run_dir: Path | None = None, quota: int | None = None
         marker = session._path(run, "interrupted", solver_id)
         if marker.exists():
             _set_aside(session, run, solver_id, marker)
+            session._path(run, "exhausted", solver_id).unlink(missing_ok=True)   # noted before the interruption
             retried.append(solver_id)
     files = (run.get("tasks") or {}).get("files") or {}
     tasks_changed = sorted(f for f, sha in files.items() if not Path(f).exists() or M.sha256_file(Path(f)) != sha)
@@ -677,6 +710,12 @@ def finish_run(home: Path, transcripts_root: Path | None = None, run_dir: Path |
         verdict = session.stored(run, "verdicts", solver_id)
         interrupted = session.stored(run, "interrupted", solver_id)
         declined = session.stored(run, "declined", solver_id)
+        exhausted = session.stored(run, "exhausted", solver_id)
+        solver = traces[solver_id]["solver"] or {}
+        # A solver that ran into its output limit and has no answer failed the riddle, also when nothing
+        # recorded how it ended (the operator stopped it, or its calls were set aside for another try).
+        if not (answer or declined or interrupted or exhausted) and solver.get("output_limit_stops"):
+            exhausted = _exhaust(session, run, solver_id, solver["output_limit_stops"])
         ok = lambda tool: sum(1 for c in calls if c["tool"] == tool and not c["error"])  # noqa: E731
         if interrupted:
             state = "infra_error"
@@ -684,9 +723,10 @@ def finish_run(home: Path, transcripts_root: Path | None = None, run_dir: Path |
             state = "judged" if verdict else "answered"
         elif declined:
             state = G.DECLINED
+        elif exhausted:
+            state = "no_answer"
         else:
             state = "no_answer" if calls else "not_started"
-        solver = traces[solver_id]["solver"] or {}
         seconds = solver.get("seconds")
         row = {"run_id": run.get("run_id"), "config_sha": run.get("config_sha"),
                "task_id": task.id, "solver_id": solver_id, "model": run["model"], "effort": effort, "mode": arm,
@@ -707,6 +747,9 @@ def finish_run(home: Path, transcripts_root: Path | None = None, run_dir: Path |
                "human_rate": task.human_rate, "human_taken": task.human_taken, "human_teams": task.human_teams}
         if interrupted:
             row["error"] = interrupted["reason"]
+        elif exhausted and not answer:
+            row["error"] = exhausted["reason"]
+            row["exhausted"] = {k: exhausted.get(k) for k in ("stops", "at")}
         elif state == G.DECLINED:
             row["error"] = declined["reason"]
             row["declined"] = {k: declined.get(k) for k in ("category", "wording", "at")}

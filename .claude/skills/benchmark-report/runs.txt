@@ -10,5 +10,5 @@ runs/20261129-100839-sub-opus
 # Санкт-Петербург 2026 (ветка claude/blissful-meitner-bwj9nw): Opus closed, dated; усилие xhigh
 runs/20261129-160216-sub-opus
 runs/20261129-160212-sub-sonnet
-# Fable closed, dated; одна задача не решена (лимит недели): 20261129-160220-sub-fable/closed/2026/cp722
+# Fable closed, dated; closed/2026/cp722 без ответа: решатель упёрся в предел вывода (no_answer, не сбой)
 runs/20261129-160220-sub-fable

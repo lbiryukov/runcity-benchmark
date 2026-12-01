@@ -161,6 +161,7 @@ def collect(run_dirs: list[Path], game: str | None = None, tasks_dir: Path = Pat
                 "onsite": answer.get("onsite_answer") or None,
                 "v_reasoning": verdict.get("reasoning"), "knows": verdict.get("knows_answer"),
                 "comment": verdict.get("comment"), "error": row.get("error"),
+                "exhausted": (row.get("exhausted") or {}).get("stops"),
                 "web": _web_calls(row.get("transcript")), "solver_notes": solver_notes, "judge_notes": judge_notes,
                 "seconds": row.get("seconds"), "output_tokens": row.get("output_tokens"),
                 "effort": row.get("effort") or manifest.get("effort"),
@@ -818,7 +819,8 @@ function openCard(r) {
     (t.question ? `<p class="muted">Вопрос на месте: ${esc(t.question)}</p>` : "") +
     `<p class="muted">Команд взяли: ${pct(t.human)}${t.teams ? ` (${t.taken} из ${t.teams})` : ""}` +
     (LEVELS.length ? ` · категория: ${esc(lname(t.level ?? null))}` : "") + `</p>` +
-    `<h3>Ответ решателя</h3>` + (r.place ? `<div class="answer pre">${esc(r.place)}</div>` : `<p class="muted">Ответа нет${r.error ? ": " + esc(r.error) : ""}.</p>`) +
+    `<h3>Ответ решателя</h3>` + (r.place ? `<div class="answer pre">${esc(r.place)}</div>` : `<p class="muted">Ответа нет${r.exhausted ? `: решатель упёрся в предел вывода (раз: ${r.exhausted}) и ничего не сдал. Это не сбой: загадка не решена`
+        : r.error ? ": " + esc(r.error) : ""}.</p>`) +
     (r.onsite ? `<p class="muted">Ответ на месте: ${esc(r.onsite)}</p>` : "") +
     (r.reasoning ? `<h3>Расшифровка</h3><div class="pre">${esc(r.reasoning)}</div>` : "") +
     (r.solver_notes.length ? `<h3>Что решатель написал по ходу работы</h3>${notes(r.solver_notes)}` : "") +

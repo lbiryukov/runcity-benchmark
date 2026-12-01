@@ -303,6 +303,9 @@ def cmd_sub_start(a: argparse.Namespace) -> None:
     _print_ids("to_solve", run["solver_ids"])
 
 
+EXHAUSTED_NOTE = ("It counts as an unsolved riddle (no_answer) and is not run again: a solver that spent its output limit "
+                  "without an answer failed the riddle, whatever stopped it afterwards. `rcbench sub-redo` puts the id back "
+                  "if the attempt should not stand.")
 DECLINED_NOTE = ("declined ids were stopped by a safety classifier before they answered. They score nothing and are not "
                  "run again under the same wording; once the solvers' instructions have changed, "
                  "`rcbench sub-resume --retry-declined` puts them back under to_solve.")
@@ -345,6 +348,9 @@ def cmd_sub_status(a: argparse.Namespace) -> None:
     if state["declined"]:
         _print_ids("declined", state["declined"], agents=False)
         print(DECLINED_NOTE)
+    if state["exhausted"]:
+        _print_ids("exhausted", state["exhausted"], agents=False)
+        print(f"exhausted ids ran into the output limit and gave no answer. {EXHAUSTED_NOTE}")
     _print_usage(a.home, _run_dir(a))
 
 
@@ -407,9 +413,12 @@ def cmd_sub_resume(a: argparse.Namespace) -> None:
 def cmd_sub_infra(a: argparse.Namespace) -> None:
     from .subscription import mark_infra
     try:
-        mark_infra(a.home, a.solver_id, a.reason)
+        exhausted = mark_infra(a.home, a.solver_id, a.reason, a.transcripts)
     except Exception as e:
         raise SystemExit(f"not marked: {e}")
+    if exhausted:
+        print(f"{a.solver_id}: not an infrastructure failure. {exhausted['reason']}. {EXHAUSTED_NOTE}")
+        return
     print(f"{a.solver_id}: marked as an infrastructure failure; it scores nothing and `rcbench sub-resume` runs it again")
 
 
@@ -455,6 +464,8 @@ def cmd_sub_finish(a: argparse.Namespace) -> None:
         print(f"NOT COMPLETE: {'paused: ' + state['paused'] + '; ' if state['paused'] else ''}still open: {left or 'nothing'}")
     if state["declined"]:
         print(f"declined: {len(state['declined'])}. {DECLINED_NOTE}")
+    if state["exhausted"]:
+        print(f"exhausted: {len(state['exhausted'])}, ran into the output limit and gave no answer. {EXHAUSTED_NOTE}")
     print(f"-> {path}")
     _print_usage(a.home, _run_dir(a))
     _print_summary(rows)
@@ -629,9 +640,10 @@ def main() -> None:
     sf.set_defaults(func=cmd_sub_finish)
     for sp in (ss, st, sr, si, sd, sx, su, sf):
         sp.add_argument("--home", type=Path, default=Path.cwd(), help="repository root (where data/ and runs/ live)")
-    for sp in (st, sf):
+    for sp in (st, sf, si):
         sp.add_argument("--transcripts", type=Path,
                         help="where Claude Code keeps subagent transcripts (default: ~/.claude/projects)")
+    for sp in (st, sf):
         sp.add_argument("--full-transcripts", action="store_true",
                         help="keep the raw transcripts, with the harness's own records, instead of the conversation only")
 

@@ -37,6 +37,8 @@ MESSAGE_KEYS = ("role", "id", "model", "stop_reason", "stop_details", "content",
 # A safety classifier of the API stops a turn with this stop reason. When the stop ends the subagent, the
 # harness writes a line of its own, under this model name, whose text names the category in square brackets.
 STOPPED, HARNESS = "refusal", "<synthetic>"
+# A turn that spent the whole output limit ends with this stop reason; the harness then tells the model to go on.
+OUT_OF_OUTPUT = "max_tokens"
 STOP_CATEGORY = re.compile(r"\[([a-z_]+)\]")
 USAGE_KEYS = ("input_tokens", "output_tokens", "cache_read_input_tokens", "cache_creation_input_tokens")
 TOKENS = {"input_tokens": "input_tokens", "output_tokens": "output_tokens",
@@ -139,6 +141,7 @@ def describe(entries: list[dict], role: str = "solver") -> dict:
     models, tools, efforts, ids = [], [], [], []
     usage: dict[str, dict] = {}
     stops: set = set()             # turns a safety classifier stopped, by message id
+    spent: set = set()             # turns that ran into the output limit, by message id
     categories: list[str] = []
     last_stopped = False           # the conversation ends on such a stop: the subagent did not get past it
     stamps = [e["timestamp"] for e in entries if e.get("timestamp")]
@@ -157,6 +160,8 @@ def describe(entries: list[dict], role: str = "solver") -> dict:
             categories += [c for c in named if c and c not in categories]
         if msg.get("model") == HARNESS:
             continue               # not a turn of the model: no model, tokens or tool calls to read from it
+        if msg.get("stop_reason") == OUT_OF_OUTPUT:
+            spent.add(msg.get("id") or f"line{n}")
         if msg.get("model") and msg["model"] not in models:
             models.append(msg["model"])
         if entry.get("effort") and entry["effort"] not in efforts:
@@ -174,7 +179,8 @@ def describe(entries: list[dict], role: str = "solver") -> dict:
     out = {"models": models, "efforts": efforts, "tools": tools, "tools_offered": _offered(entries), "ids_used": ids,
            "turns": len(usage), "started_at": min(stamps) if stamps else None, "ended_at": max(stamps) if stamps else None,
            "seconds": None,
-           "classifier_stops": len(stops), "classifier_categories": categories, "ended_by_classifier": last_stopped}
+           "classifier_stops": len(stops), "classifier_categories": categories, "ended_by_classifier": last_stopped,
+           "output_limit_stops": len(spent)}
     if stamps:
         parse = lambda s: datetime.fromisoformat(s.replace("Z", "+00:00"))  # noqa: E731
         out["seconds"] = round((parse(max(stamps)) - parse(min(stamps))).total_seconds(), 1)
@@ -192,6 +198,14 @@ def find(root: Path, started_at: float) -> dict[str, Path]:
         if path.stat().st_mtime >= started_at:
             found[first_prompt(path)] = path
     return found
+
+
+def output_limit_stops(run_dir: Path, solver_id: str, name: str, root: Path, started_at: float) -> int:
+    """How many turns of this id's solver ran into the output limit: read from its session transcript, or from
+    the copy kept with the run when the session's own is gone."""
+    src = find(root, started_at).get(PROMPT["solver"].format(id=solver_id)) if root.exists() else None
+    path = src or run_dir / "transcripts" / f"solver_{name}.jsonl"
+    return describe(_lines(path))["output_limit_stops"] if path.exists() else 0
 
 
 def keep(src: Path, dst: Path, full: bool = False) -> None:
