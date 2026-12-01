@@ -31,7 +31,9 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timezone
 from pathlib import Path
 
 from . import manifest as M
@@ -52,6 +54,9 @@ API_KEYS = ("OPENAI_API_KEY", "CODEX_API_KEY", "OPENAI_BASE_URL")
 PROBE = "preflight"                       # the prompt of the rendering: plain ASCII, it is never sent to a model
 LIMIT = re.compile(r"usage limit|usage_limit|rate limit reached", re.I)
 STDERR_KEPT = 4000
+WEEK = 7 * 24 * 60                         # minutes in the window Codex reports for the weekly limit
+MIN_WEEKLY_LEFT = 30.0                     # percent of the ChatGPT weekly limit a run leaves untouched
+LIMITS_FILE = "rcbench-limits.json"        # in the Codex home: what the account's limits were at the last solver
 
 
 class CodexError(Exception):
@@ -249,6 +254,78 @@ def prepare(home: Path, run: dict, binary: str, out=print) -> dict[bool, list[st
     return tools
 
 
+def session_facts(thread_id: str | None) -> dict:
+    """What Codex itself recorded about a solver's session: the model and the effort the turn ran with, and
+    the state of the subscription's limits after it. Read from the session log Codex keeps in its home, which
+    is then removed: it repeats the transcript, riddle and answer included."""
+    logs = list((codex_home() / "sessions").glob(f"**/rollout-*{thread_id}.jsonl")) if thread_id else []
+    facts: dict = {}
+    for log in logs:
+        for line in log.read_text(encoding="utf-8", errors="replace").split("\n"):
+            try:
+                entry = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            payload = entry.get("payload") if isinstance(entry, dict) else None
+            if not isinstance(payload, dict):
+                continue
+            if entry.get("type") == "turn_context":
+                facts.update({k: payload[k] for k in ("model", "effort") if payload.get(k)})
+            if isinstance(payload.get("rate_limits"), dict):
+                facts["rate_limits"] = payload["rate_limits"]
+        try:
+            log.unlink()
+        except OSError:
+            pass
+    return facts
+
+
+def weekly(rate_limits: dict | None) -> dict | None:
+    """The weekly window among the limits Codex reports: {"used_percent", "window_minutes", "resets_at"}."""
+    windows = [w for w in ((rate_limits or {}).get("primary"), (rate_limits or {}).get("secondary"))
+               if isinstance(w, dict) and w.get("used_percent") is not None]
+    return next((w for w in windows if (w.get("window_minutes") or 0) >= WEEK), None)
+
+
+def note_limits(run_dir: Path, solver_id: str, rate_limits: dict | None) -> None:
+    """Keep the limits a solver ended with: in the run, one line per solver, and in the Codex home, where the
+    next solver of any run looks before it starts."""
+    week = weekly(rate_limits)
+    if not week:
+        return
+    record = {"at": M.now(), "solver_id": solver_id, "weekly_used_percent": week["used_percent"],
+              "weekly_resets_at": week.get("resets_at"), "plan": rate_limits.get("plan_type"),
+              "credits": (rate_limits.get("credits") or {}).get("balance")}
+    (run_dir / "codex").mkdir(exist_ok=True)
+    with (run_dir / "codex" / "limits.jsonl").open("a", encoding="utf-8") as f:
+        f.write(json.dumps(record) + "\n")
+    M.write_whole(codex_home() / LIMITS_FILE, json.dumps(record))
+
+
+def weekly_left() -> tuple[float, dict] | None:
+    """Percent of the ChatGPT weekly limit still unused, by the last solver that reported it; None when nothing
+    is known: no solver has run yet, or the window it reported has ended since."""
+    path = codex_home() / LIMITS_FILE
+    if not path.exists():
+        return None
+    record = json.loads(path.read_text(encoding="utf-8"))
+    if record.get("weekly_resets_at") and record["weekly_resets_at"] <= time.time():
+        return None
+    return 100.0 - float(record["weekly_used_percent"]), record
+
+
+def _reserve_reached(min_weekly_left: float) -> str | None:
+    """Why no more solvers may start, if the weekly limit is down to the reserve."""
+    known = weekly_left()
+    if known is None or known[0] >= min_weekly_left:
+        return None
+    left, record = known
+    resets = (datetime.fromtimestamp(record["weekly_resets_at"], timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+              if record.get("weekly_resets_at") else "an unknown time")
+    return (f"the ChatGPT weekly limit has {left:.0f}% left, below the {min_weekly_left:.0f}% this run keeps in "
+            f"reserve; the window resets at {resets}")
+
+
 def _lines(pipe, path: Path, lock: threading.Lock) -> None:
     with path.open("a", encoding="utf-8") as f:
         for raw in pipe:
@@ -281,7 +358,9 @@ def solve_one(home: Path, run: dict, solver_id: str, binary: str, tools: list[st
     prompt = trace.PROMPT["solver"].format(id=solver_id)
     path = home / run["run_dir"] / "transcripts" / f"solver_{S.local_name(solver_id)}.jsonl"
     path.parent.mkdir(parents=True, exist_ok=True)
-    command = [binary, "exec", "--json", "--ephemeral", "--skip-git-repo-check", "--color", "never",
+    # Not --ephemeral: the session log Codex keeps is where it says what the turn ran with and what is left of
+    # the subscription's limits. It is read and removed as soon as the solver ends (session_facts).
+    command = [binary, "exec", "--json", "--skip-git-repo-check", "--color", "never",
                "-s", "read-only", *overrides(run["model"], run["effort"], offline), "-"]
     header = {"type": "header", "format": FORMAT, "agent": "codex", "codex": version(binary), "solver_id": solver_id,
               "model": run["model"], "effort": run["effort"], "prompt": prompt, "command": command,
@@ -314,8 +393,11 @@ def solve_one(home: Path, run: dict, solver_id: str, binary: str, tools: list[st
         for reader in readers:
             reader.join(timeout=30)
     said = "".join(stderr)[-STDERR_KEPT:]
+    facts = session_facts(trace.describe(trace._lines(path)).get("thread_id"))
+    note_limits(home / run["run_dir"], solver_id, facts.get("rate_limits"))
     with lock, path.open("a", encoding="utf-8") as f:
-        f.write(json.dumps({"type": "exit", "at": M.now(), "code": code, "stderr": said}, ensure_ascii=False) + "\n")
+        f.write(json.dumps({"type": "exit", "at": M.now(), "code": code, "stderr": said, "codex_session": facts},
+                           ensure_ascii=False) + "\n")
     seen = trace.describe(trace._lines(path))
     problem = "; ".join(seen["errors"][-2:]) or said.strip()[-400:]      # the last word, not the first retry
     if session.stored(run, "answers", solver_id) or session.stored(run, "interrupted", solver_id):
@@ -334,11 +416,16 @@ def solve_one(home: Path, run: dict, solver_id: str, binary: str, tools: list[st
 
 
 def solve(home: Path, run_dir: Path | None = None, parallel: int = 3, binary: str | None = None,
-          limit: int | None = None, timeout_minutes: int = 120, check_only: bool = False, out=print) -> dict:
+          limit: int | None = None, timeout_minutes: int = 120, check_only: bool = False, out=print,
+          min_weekly_left: float = MIN_WEEKLY_LEFT) -> dict:
     """Solve what is left of a Codex run with a rolling pool of `codex exec` processes.
 
     Stops handing out ids as soon as the run is paused: by the tools (the web is down), by a spent
-    subscription, or by several solvers in a row failing for reasons that are not the model's.
+    subscription, or by several solvers in a row failing for reasons that are not the model's. It also pauses
+    the run itself once less than `min_weekly_left` percent of the ChatGPT weekly limit is left, by what the
+    last finished solver of any run reported: the solvers at work finish, no new one starts. An account with
+    credits is not told when its plan's limit ends and the credits begin, so the reserve is what keeps a run
+    inside the subscription.
     """
     session, run = S._open(home, run_dir)
     if run.get("harness") != "codex":
@@ -348,6 +435,9 @@ def solve(home: Path, run_dir: Path | None = None, parallel: int = 3, binary: st
     tools = prepare(home, run, binary, out)
     if check_only:
         return {"checked": True}
+    low = _reserve_reached(min_weekly_left)
+    if low:
+        raise CodexError(f"no solver was started: {low}. Wait for the reset, or lower --min-weekly-left")
     queue = S.status(home, Path(run["run_dir"]))["to_solve"][:limit]
     counts: dict[str, int] = {}
     stop = threading.Event()
@@ -355,6 +445,14 @@ def solve(home: Path, run_dir: Path | None = None, parallel: int = 3, binary: st
 
     def work(solver_id: str) -> None:
         if stop.is_set() or M.read(home / run["run_dir"]).get("pause"):
+            return
+        low = _reserve_reached(min_weekly_left)          # another run's solver may have reported it meanwhile
+        if low:
+            with said:
+                if not stop.is_set():
+                    stop.set()
+                    session.pause(run, f"{low}. Continue with `rcbench sub-resume` and `rcbench codex-solve` "
+                                       f"after the reset", soft=True)
             return
         how = solve_one(home, run, solver_id, binary, tools[S.split_id(solver_id)[1] == "closed"], timeout_minutes * 60)
         with said:
@@ -375,4 +473,8 @@ def solve(home: Path, run_dir: Path | None = None, parallel: int = 3, binary: st
     with ThreadPoolExecutor(max_workers=max(1, parallel)) as pool:
         list(pool.map(work, queue))
     S.finish_run(home, run_dir=Path(run["run_dir"]))          # a checkpoint: results.jsonl from what was recorded
+    known = weekly_left()
+    if known:
+        out(f"ChatGPT weekly limit: {100 - known[0]:.0f}% used, {known[0]:.0f}% left "
+            f"(the run pauses below {min_weekly_left:.0f}% left)")
     return counts

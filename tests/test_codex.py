@@ -49,7 +49,18 @@ elif args[0] == "exec":
     from rcbench.subscription import Session
     task_id = sys.stdin.read().split(": ", 1)[1].strip()
     session = Session(Path(config["mcp_servers"]["rcbench"]["env"]["RCBENCH_HOME"]))
-    say({"type": "thread.started", "thread_id": "t1"})
+    thread = "t-" + task_id.replace("/", "-")
+    say({"type": "thread.started", "thread_id": thread})
+    # the session log Codex keeps in its home: what the turn ran with, and the limits after it
+    log = Path(os.environ["CODEX_HOME"]) / "sessions" / "2026" / "12" / "01" / f"rollout-2026-12-01T10-00-00-{thread}.jsonl"
+    log.parent.mkdir(parents=True, exist_ok=True)
+    week = {"used_percent": float(os.environ.get("FAKE_WEEK_USED", "15")), "window_minutes": 10080, "resets_at": 4102444800}
+    log.write_text("\n".join(json.dumps(e) for e in (
+        {"type": "turn_context", "payload": {"model": args[args.index("-c") + 1].split("'")[1], "effort": os.environ.get("FAKE_EFFORT", "xhigh")}},
+        {"type": "response_item", "payload": {"type": "message", "content": "the riddle and the answer"}},
+        {"type": "event_msg", "payload": {"type": "token_count", "rate_limits": {
+            "primary": week, "secondary": None, "plan_type": "pro", "credits": {"has_credits": True, "balance": "62500"}}}})),
+        encoding="utf-8")
     say({"type": "turn.started"})
     if mode == "limit":
         say({"type": "turn.failed", "error": {"message": "You've hit your usage limit. Try again at 9:00 PM."}})
@@ -185,7 +196,10 @@ def test_a_run_is_solved_by_codex_processes(home, binary):
     assert row["seconds"] is not None and seen["exit_code"] == 0 and not seen["failed"]
     header = json.loads((home / run["run_dir"] / seen["transcript"]).read_text(encoding="utf-8").split("\n")[0])
     assert header["format"] == trace.CODEX_FORMAT and header["command"][1:3] == ["exec", "--json"]
-    assert header["command"][-1] == "-" and "--ephemeral" in header["command"]      # the prompt goes in on stdin
+    assert header["command"][-1] == "-"                                             # the prompt goes in on stdin
+    # the effort is the one Codex's own session log names, and that log, a copy of the riddle, is gone
+    assert seen["recorded_by_codex"] and seen["chatgpt_weekly_used_percent"] == 15.0
+    assert not list((home / "codex-home" / "sessions").glob("**/*.jsonl"))
 
     # a second pass has nothing to do, and the judge's tools see the answer as for any other run
     assert codex.solve(home, Path(run["run_dir"]), binary=binary, out=said.append) == {}
@@ -287,6 +301,37 @@ def test_the_tools_that_come_with_codex_are_not_a_flag_until_called(home):
     assert info["solver"]["seconds"] == 60.0 and info["solver"]["tools"] == ["mcp__rcbench__get_task"]
     assert info["flags"] == ["solver was offered a tool outside the benchmark: exec_command",
                              "solver used an id that is not its own: r/closed/x/cp2"]
+
+
+def test_the_run_pauses_while_a_reserve_of_the_weekly_limit_is_left(home, binary, monkeypatch):
+    run = open_run(home)
+    monkeypatch.setenv("FAKE_WEEK_USED", "71")                      # 29% left after the first solver
+    said = []
+    assert codex.solve(home, Path(run["run_dir"]), parallel=1, binary=binary, out=said.append) == {"answered": 1}
+    state = S.status(home, Path(run["run_dir"]))
+    assert "weekly limit has 29% left, below the 30%" in state["paused"] and "resets at 2100-01-01" in state["paused"]
+    assert len(state["to_solve"]) == 3 and state["to_retry"] == []    # nothing was cut short for it
+    assert any("71% used, 29% left" in line for line in said)
+    limits = [json.loads(l) for l in (home / run["run_dir"] / "codex" / "limits.jsonl").read_text().split("\n") if l]
+    assert [(r["weekly_used_percent"], r["plan"], r["credits"]) for r in limits] == [(71.0, "pro", "62500")]
+    # no run starts a solver while the reserve is reached, this one or another
+    S.resume_run(home, Path(run["run_dir"]))
+    other = open_run(home, model="gpt-6-luna")
+    for r in (run, other):
+        with pytest.raises(codex.CodexError, match="no solver was started"):
+            codex.solve(home, Path(r["run_dir"]), binary=binary, out=said.append)
+    # the operator may lower the reserve, and a window that has ended says nothing about the new one
+    assert codex.solve(home, Path(run["run_dir"]), limit=1, binary=binary, out=said.append, min_weekly_left=20) == {"answered": 1}
+    record = json.loads((home / "codex-home" / codex.LIMITS_FILE).read_text())
+    (home / "codex-home" / codex.LIMITS_FILE).write_text(json.dumps({**record, "weekly_resets_at": 1}))
+    assert codex.weekly_left() is None
+
+
+def test_an_effort_other_than_the_runs_is_flagged_from_codex_own_record(home, binary, monkeypatch):
+    run = open_run(home)
+    monkeypatch.setenv("FAKE_EFFORT", "low")
+    codex.solve(home, Path(run["run_dir"]), limit=1, binary=binary, out=lambda _: None)
+    assert "solver ran at effort low, the run is set to xhigh" in rows(home, run)[run["solver_ids"][0]]["flags"]
 
 
 def test_codex_is_started_without_an_api_key_in_reach(monkeypatch):

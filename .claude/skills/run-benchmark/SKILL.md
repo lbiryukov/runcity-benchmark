@@ -285,11 +285,17 @@ differences:
   model's, from OpenAI's model page. Ask the user if you cannot confirm it.
 - Judging is unchanged (step 6): a `riddle-judge` subagent for every id under `to_judge`, started as the
   solvers finish (`rcbench sub-status runs/<run>` lists them) or after the command ends.
-- If the command reports `PAUSED`, the ChatGPT subscription's limit was reached or several solvers failed
+- The command keeps a reserve of the ChatGPT weekly limit: once less than 30% of it is left
+  (`--min-weekly-left`), it pauses the run and starts no more solvers, in this run or any other. Do not lower
+  the reserve unless the user says so: an account with credits goes on past its plan's limit without a word,
+  and the reserve is what keeps the run inside the subscription. The command prints the share used when it ends;
+  put it in the report.
+- If the command reports `PAUSED`, the reserve or the ChatGPT subscription's limit was reached, or several solvers failed
   for reasons that are not the model's. Tell the user; once it is fixed, `rcbench sub-resume runs/<run>`
   and the same `codex-solve` command go on from where the run stopped.
 - The usage snapshots of "Subscription usage" count the Claude subscription only: here that is the
-  judges and the leak check. Say so in the report; the ChatGPT side is not measured.
+  judges and the leak check. Say so in the report; the ChatGPT side is in `runs/<run>/codex/limits.jsonl`
+  (the weekly share used after each solver), account-wide like the Claude figures.
 - The rule about what you may read is the same. A Codex solver's transcript under `runs/` holds the
   riddle; do not open it.
 

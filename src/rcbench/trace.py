@@ -214,15 +214,17 @@ def _describe_codex(entries: list[dict], role: str) -> dict:
     header = entries[0]
     tools, ids, errors, tool_errors = [], [], [], []
     tokens = dict.fromkeys((*TOKENS.values(), "thinking_tokens"), 0)
-    turns, failed, code = 0, False, None
+    turns, failed, code, thread, session = 0, False, None, None, {}
     stamps = [e["at"] for e in entries if e.get("at")] + [header["started_at"]] * bool(header.get("started_at"))
     for entry in entries[1:]:
         if entry.get("type") == "exit":
-            code = entry.get("code")
+            code, session = entry.get("code"), entry.get("codex_session") or {}
         event = entry.get("event")
         if not isinstance(event, dict):
             continue
         kind = event.get("type")
+        if kind == "thread.started":
+            thread = event.get("thread_id")
         if kind in ("turn.failed", "error"):
             failed = failed or kind == "turn.failed"
             inner = event.get("error")
@@ -261,8 +263,13 @@ def _describe_codex(entries: list[dict], role: str) -> dict:
             name = CODEX_HARNESS_ITEMS.get(item.get("type")) or f"codex:{item.get('type')}"
         if name not in tools:
             tools.append(name)
-    out = {"harness": "codex", "models": [header["model"]] if header.get("model") else [],
-           "efforts": [header["effort"]] if header.get("effort") else [], "tools": tools,
+    # What Codex's own session log says the turn ran with, when it was read; else what Codex was started with.
+    model, level = session.get("model") or header.get("model"), session.get("effort") or header.get("effort")
+    week = next((w for w in ((session.get("rate_limits") or {}).get(k) for k in ("primary", "secondary"))
+                 if isinstance(w, dict) and (w.get("window_minutes") or 0) >= 7 * 24 * 60), None)
+    out = {"harness": "codex", "models": [model] if model else [], "efforts": [level] if level else [],
+           "recorded_by_codex": bool(session.get("effort")), "thread_id": thread,
+           "chatgpt_weekly_used_percent": week.get("used_percent") if week else None, "tools": tools,
            "tools_offered": header.get("tools_offered"), "ids_used": ids, "turns": turns,
            "started_at": min(stamps) if stamps else None, "ended_at": max(stamps) if stamps else None, "seconds": None,
            "classifier_stops": 0, "classifier_categories": [], "ended_by_classifier": False,

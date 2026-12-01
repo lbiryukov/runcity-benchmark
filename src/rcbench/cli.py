@@ -306,7 +306,8 @@ def cmd_codex_solve(a: argparse.Namespace) -> None:
     from . import codex
     from .subscription import ToolError, status
     try:
-        counts = codex.solve(a.home, a.run_dir, a.parallel, a.codex, a.limit, a.timeout_minutes, a.check)
+        counts = codex.solve(a.home, a.run_dir, a.parallel, a.codex, a.limit, a.timeout_minutes, a.check,
+                             min_weekly_left=a.min_weekly_left)
         state = status(a.home, a.run_dir)
     except (codex.CodexError, ToolError, ValueError) as e:
         raise SystemExit(str(e))
@@ -672,6 +673,8 @@ def main() -> None:
     cs.add_argument("--parallel", type=int, default=3, help="solvers at work at a time")
     cs.add_argument("--limit", type=int, help="start at most this many solvers, then stop")
     cs.add_argument("--timeout-minutes", type=int, default=120, help="stop a solver that is still working after this long")
+    cs.add_argument("--min-weekly-left", type=float, default=30.0,
+                    help="pause the run once less than this percent of the ChatGPT weekly limit is left")
     cs.add_argument("--check", action="store_true",
                     help="only write the configuration and show that the solvers are locked in; solve nothing")
     cs.set_defaults(func=cmd_codex_solve)
