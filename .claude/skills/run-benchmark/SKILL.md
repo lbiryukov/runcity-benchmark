@@ -17,7 +17,7 @@ Every riddle is solved once per arm. An arm is what web the solver gets:
 | `closed` | none at all | `riddle-solver-offline` (has no web tools) | nothing |
 | `dated` | ordinary search, only pages published before the game; reads only pages its searches returned, and Wikipedia | `riddle-solver` | Perplexity key |
 | `snapshot` | the web as it was stored the day before the game (Time Machine) | `riddle-solver` | Perplexity key and Time Machine quota |
-| `live` | the current web | `riddle-solver` | Perplexity key |
+| `live` | the current web, runcity.org included: the answers can be looked up | `riddle-solver` | Perplexity key |
 
 The default arms are `closed` and `snapshot`. A solver id carries its run and its arm:
 `20261128-174759-sub-sonnet/snapshot/berlin2026/cp761`. The tools find the run from the id, so
@@ -26,7 +26,11 @@ ids of different runs never mix, even when two runs are open at once.
 ## What keeps the result honest
 
 The published answers are on this disk (`data/tasks/*.jsonl`, `data/raw/*.html`), in the judge's
-tools, and on runcity.org. A run means something only if no solver sees them, so:
+tools, and on runcity.org. A run means something only if no solver sees them. The one exception
+is the `live` arm: its solvers may reach runcity.org through their own web tools, because that
+arm measures what looking the answer up is worth (a run opened before 01.12.2026 has the site cut
+out of `live` as well, and keeps it so when resumed). The rules below hold for every arm:
+
 
 - Do not open `data/tasks/`, `data/raw/`, `data/cache/` or anything under `runs/` except
   `results.jsonl` after the run, and do not call the `rcbench` or `rcjudge` tools yourself. You

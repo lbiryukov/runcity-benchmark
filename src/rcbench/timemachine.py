@@ -12,6 +12,10 @@ Three kinds of web, chosen by how the object is built:
   every result keeps its `last_updated` date in the log.
 - live (neither): the current web, the "leak" baseline.
 
+The organisers' site, where the answers are published, is denied in the snapshot and dated kinds
+and open in the live one (`deny_for`): the live arm is there to show what looking the answer up
+is worth, and with the site cut out it could not find it.
+
 Rules checked against
 docs.perplexity.ai (November 2026): RFC 3339 time with a zone, not in the
 future, at most 365 days back; a search takes up to 5 queries and still costs
@@ -104,6 +108,14 @@ def _locked(path: Path):
             fcntl.flock(handle, fcntl.LOCK_UN)
 
 
+DENY = ("runcity.org",)      # the organisers' site: the riddles' answers are published there after the game
+
+
+def deny_for(mode: str) -> tuple[str, ...]:
+    """What a solver of this arm may not find or open. Nothing in the live arm: it measures the leak."""
+    return () if mode == "live" else DENY
+
+
 def is_denied(url: str, deny: tuple[str, ...]) -> bool:
     """Is this URL on a denied domain, or the organisers' page on another site?
 
@@ -129,7 +141,7 @@ def same_page(url: str) -> str:
 
 class TimeMachine:
     def __init__(self, snapshot_as_of: datetime | None, cache_dir: Path, quota: Quota | None = None,
-                 deny: tuple[str, ...] = ("runcity.org",), client=None, max_page_chars: int = 20_000,
+                 deny: tuple[str, ...] = DENY, client=None, max_page_chars: int = 20_000,
                  use_cache: bool = True, retries: int = 3, backoff: float = 5.0,
                  published_before: date | None = None, game_date: date | None = None,
                  open_hosts: tuple[str, ...] = ("wikipedia.org",)):
@@ -230,6 +242,7 @@ class TimeMachine:
         if not queries:
             raise ValueError("поиску нужен хотя бы один запрос")      # shown to the solver
         domain_filter = [f"-{d}" for d in self.deny]
+        excluded = {"search_domain_filter": domain_filter} if domain_filter else {}   # an empty filter is not sent
         self.last_dropped = 0
         dated = {}
         if self.published_before:
@@ -238,7 +251,7 @@ class TimeMachine:
             dated = {"search_before_date_filter": f"{day.month:02d}/{day.day:02d}/{day.year}"}
 
         def call():
-            resp = self.client.search.create(query=queries, max_results=max_results, search_domain_filter=domain_filter,
+            resp = self.client.search.create(query=queries, max_results=max_results, **excluded,
                                              **self._snapshot_kwargs(), **dated)
             return [{"title": r.title, "url": r.url, "snippet": r.snippet, "date": getattr(r, "date", None),
                      "last_updated": getattr(r, "last_updated", None)} for r in resp.results]

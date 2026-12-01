@@ -5,7 +5,7 @@ import pytest
 
 from fakes import ApiError, FakePerplexity
 from rcbench.errors import InfraError, PauseRun
-from rcbench.timemachine import Quota, QuotaExceeded, TimeMachine, ToolError, is_denied
+from rcbench.timemachine import DENY, Quota, QuotaExceeded, TimeMachine, ToolError, deny_for, is_denied
 
 SNAP = datetime.now(timezone.utc) - timedelta(days=30)
 
@@ -102,6 +102,20 @@ def test_live_mode_sends_no_snapshot_and_spends_no_quota(tmp_path):
     tm, fake = make(tmp_path, snapshot=None)
     tm.search(["a"])
     assert "snapshot_as_of" not in fake.search_calls[0] and tm.quota.remaining("search") == 50
+
+
+def test_the_live_arm_is_denied_nothing_and_finds_the_organisers_site(tmp_path):
+    assert deny_for("live") == () and deny_for("dated") == deny_for("snapshot") == DENY == ("runcity.org",)
+    tm, fake = make(tmp_path, snapshot=None, deny=deny_for("live"))
+    urls = [r["url"] for r in tm.search(["a"])]
+    assert "search_domain_filter" not in fake.search_calls[0]            # an empty filter is not sent at all
+    assert "https://forum.runcity.org/t/1" in urls and "https://t.me/s/runcity_official/347" in urls and tm.last_dropped == 0
+    page = "https://www.runcity.org/ru/events/x/routes/all/"
+    assert [p["status"] for p in tm.read([page])] == ["ok"] and fake.context_calls[0]["urls"] == [page]
+    # what was stored while the site was cut out is not the answer to the same search with the site open
+    make(tmp_path, snapshot=None)[0].search(["a"])
+    stored = [json.loads(p.read_text(encoding="utf-8"))["request"]["deny"] for p in (tmp_path / "cache" / "search").glob("*.json")]
+    assert sorted(stored) == [[], ["-runcity.org"]]
 
 
 def test_snapshot_outside_the_window_is_rejected(tmp_path):

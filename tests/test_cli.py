@@ -150,6 +150,16 @@ def test_dated_mode_searches_by_publication_date_at_the_default_effort(env):
     assert not (env.tmp / "data" / "quota.json").exists()                  # no Time Machine request was counted
 
 
+def test_live_mode_is_denied_nothing_and_dated_mode_keeps_the_site_cut_out(env):
+    env.use(RoutedClaude())
+    denied = lambda mode: M.read(next((env.tmp / "runs").glob(f"*-{mode}")))["config"]["deny"]  # noqa: E731
+    assert env.run(env.tasks_file, "--mode", "live", "--model", "m", "--limit", "1") == 0
+    assert denied("live") == [] and "search_domain_filter" not in env.pplx.search_calls[0]
+    assert env.run(env.tasks_file, "--mode", "dated", "--model", "m", "--limit", "1") == 0
+    assert denied("dated") == ["runcity.org"]
+    assert env.pplx.search_calls[-1]["search_domain_filter"] == ["-runcity.org"]
+
+
 def test_the_leak_check_runs_in_api_mode_and_can_be_switched_off(env):
     claude = RoutedClaude()
     env.use(claude)

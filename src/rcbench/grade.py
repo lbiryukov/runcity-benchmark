@@ -11,7 +11,7 @@ from collections import defaultdict
 
 from .guard import mentions_game
 from .tasks import Task, latest_cutoff
-from .timemachine import is_denied
+from .timemachine import DENY, is_denied
 
 # The task was not carried out, so it is neither solved nor failed and stays out of every rate. `declined` is a
 # solver that a safety classifier of the API stopped before it answered: the request was at fault, not the model.
@@ -74,12 +74,14 @@ def grade(result: dict, task: Task) -> dict:
     return {"canary": canary(result.get("answer"), task)}
 
 
-def leak_signs(output: list[dict], task: Task, mode: str, deny: tuple[str, ...] = ("runcity.org",),
+def leak_signs(output: list[dict], task: Task, mode: str, deny: tuple[str, ...] = DENY,
                cutoff: str | None = None) -> list[str]:
     """Signs in one tool output that the agent may have been shown the answer rather than left to solve the riddle.
 
     `cutoff` is the day the web was cut off at for this call; without it, the latest day allowed for the game.
     A snapshot may hold a page dated on its own day (a date carries no time zone); a dated search may not.
+    `deny` is what this solver was denied. Where the organisers' site was open to it (the live arm), a page
+    of that site is no breach, but it is recorded: it tells an answer looked up from an answer worked out.
     """
     signs: list[str] = []
     cutoff = cutoff or latest_cutoff(task.event_date).isoformat()
@@ -88,6 +90,8 @@ def leak_signs(output: list[dict], task: Task, mode: str, deny: tuple[str, ...] 
         text = f"{item.get('title') or ''} {item.get('snippet') or ''} {item.get('markdown') or ''}"
         if is_denied(url, deny) and item.get("status") != "blocked":
             signs.append(f"denied domain reached the agent: {url}")
+        elif is_denied(url, DENY) and not is_denied(url, deny) and item.get("status") in (None, "ok"):
+            signs.append(f"the organisers' page was shown: {url}")
         day = (item.get("date") or "")[:10]
         if mode in DATED_MODES and day and (day > cutoff if mode == "snapshot" else day >= cutoff):
             signs.append(f"page dated after the web cutoff {cutoff}: {url} ({day})")
@@ -96,7 +100,7 @@ def leak_signs(output: list[dict], task: Task, mode: str, deny: tuple[str, ...] 
     return signs
 
 
-def audit(result: dict, task: Task, deny: tuple[str, ...] = ("runcity.org",)) -> list[str]:
+def audit(result: dict, task: Task, deny: tuple[str, ...] = DENY) -> list[str]:
     """Everything about a finished task that asks for a human look before its verdict is trusted."""
     flags: list[str] = []
     mode = result.get("mode")

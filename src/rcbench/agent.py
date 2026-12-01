@@ -28,7 +28,7 @@ import anthropic
 from . import grade as G
 from .errors import ContextOverflow, InfraError, call_claude
 from .tasks import Task
-from .timemachine import TimeMachine, ToolError
+from .timemachine import DENY, TimeMachine, ToolError
 
 # Everything the model reads from this harness is in Russian, as the tasks are: the instructions, the tool
 # descriptions, the notes and refusals of the tools. The names of tools and their fields stay as they are.
@@ -317,7 +317,7 @@ def _execute(name: str, args: dict, tm: TimeMachine | None, task: Task, result: 
     step.update(cached=cached,
                 results=[{k: item.get(k) for k in ("url", "title", "date", "last_updated", "status")
                           if item.get(k) is not None} for item in output],
-                signs=G.leak_signs(output, task, result["mode"], getattr(tm, "deny", ("runcity.org",)),
+                signs=G.leak_signs(output, task, result["mode"], getattr(tm, "deny", DENY),
                                    step.get("cutoff")))
     left = max_requests - result["searches"] - result["reads"]
     return step, json.dumps({"web_calls_left": left, "results": output}, ensure_ascii=False)
