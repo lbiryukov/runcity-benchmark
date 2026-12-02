@@ -1,1 +1,1 @@
-{"kind": "exhausted", "stops": 1, "at": "2026-12-02T16:49:04+00:00", "reason": "the solver ran into its output limit 1 time(s) and gave no answer"}
+{"kind": "exhausted", "stops": 4, "at": "2026-12-02T17:33:46+00:00", "reason": "the solver ran into its output limit 4 time(s) and gave no answer; it was then stopped: Agent terminated early due to an API error: Claude's response exceeded the 128000 output token maximum (error type max_output_tokens)"}
