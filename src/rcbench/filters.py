@@ -110,8 +110,8 @@ def exclusion_reason(task: Task, with_images: bool = False, ignore_duplicate: bo
 
 
 def select(tasks: list[Task], mode: str, margin_days: int = 1, limit: int | None = None, with_images: bool = False,
-           allow_old_games: bool = False, model_cutoff: date | str | None = None
-           ) -> tuple[list[Task], dict[str, int], list[str]]:
+           allow_old_games: bool = False, model_cutoff: date | str | None = None,
+           only: list[str] | None = None) -> tuple[list[Task], dict[str, int], list[str]]:
     """The tasks a run covers, how many checkpoints each rule left out, and messages for the operator.
 
     Guardrail: only games played after the model's knowledge cutoff are run, in every mode and with no way
@@ -122,6 +122,9 @@ def select(tasks: list[Task], mode: str, margin_days: int = 1, limit: int | None
     or live result for it means nothing without an arm that searches the web as it was, so such games are
     refused in those modes; `allow_old_games` lets them through for closed and live only. The `dated` mode
     filters by publication date, which has no such window, so it takes games of any age.
+
+    `only` narrows the run to the named checkpoints, after every rule above has had its say: a checkpoint a
+    rule leaves out cannot be named back in.
     """
     if not model_cutoff:
         raise ValueError("GUARDRAIL: the model's knowledge cutoff is not given (--model-cutoff YYYY-MM-DD); "
@@ -161,4 +164,10 @@ def select(tasks: list[Task], mode: str, margin_days: int = 1, limit: int | None
         left = min((SNAPSHOT_WINDOW - (now - t.snapshot_as_of(margin_days))).days for t in picked if t.event == event)
         if 0 <= left <= WINDOW_WARNING_DAYS:
             notes.append(f"WARNING: {event} leaves the 365-day snapshot window in {left} days; finish its runs before that")
+    if only:
+        refused = sorted(set(only) - {t.id for t in picked})
+        if refused:
+            raise ValueError(f"--only names checkpoints that are not tasks of this run: {', '.join(refused)}")
+        excluded["not named in --only"] = sum(t.id not in only for t in picked)
+        picked = [t for t in picked if t.id in only]
     return (picked[:limit] if limit else picked), excluded, notes

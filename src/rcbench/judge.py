@@ -164,12 +164,22 @@ def compact_trail(trail: list[dict], budget: int = TRAIL_BUDGET) -> list[dict]:
     return out
 
 
-def build_case(case_id: str, task: Task, answer: dict, had_web: bool, web_trail: list[dict]) -> dict:
-    """Everything the judge needs: the riddle, the key, the solver's answer and its web trail."""
+# In Russian, as everything the judge reads. Present only in the case of a riddle that has pictures.
+PICTURE_NOTE = ("К тексту КП приложено картинок: {n}. Они часть загадки: участники и решатель получили их вместе "
+                "с текстом. Картинки показаны ниже, сразу после дела.")
+
+
+def build_case(case_id: str, task: Task, answer: dict, had_web: bool, web_trail: list[dict],
+               pictures: int = 0) -> dict:
+    """Everything the judge needs: the riddle, the key, the solver's answer and its web trail.
+
+    `pictures` is how many pictures of the riddle are shown to the judge beside the case.
+    """
     web_trail = compact_trail(web_trail)
     return {
         "case_id": case_id, "game": task.event_title, "city": task.city, "solver_had_web": had_web,
-        "checkpoint_text": task.description, "on_site_question": task.question,
+        "checkpoint_text": task.description, **({"pictures": PICTURE_NOTE.format(n=pictures)} if pictures else {}),
+        "on_site_question": task.question,
         "key": {"organisers_explanation": task.explanation, "on_site_answers": task.answers},
         "solver": {"place": answer.get("place", ""), "clues": clues_of(answer),
                    "on_site_answer": answer.get("onsite_answer") or None, "web_trail": web_trail},

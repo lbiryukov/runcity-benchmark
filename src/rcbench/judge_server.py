@@ -8,8 +8,9 @@ from typing import Literal
 
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError as McpToolError
+from mcp.types import CallToolResult
 
-from .subscription import Session, ToolError
+from .subscription import Session, ToolError, with_pictures
 
 HOME = Path(os.environ.get("RCBENCH_HOME") or Path(__file__).resolve().parents[2])
 session = Session(HOME)
@@ -19,12 +20,12 @@ server = MCPServer("rcjudge", instructions="Инструменты для оце
 
 
 @server.tool()
-def get_case(case_id: str) -> dict:
+def get_case(case_id: str) -> CallToolResult:
     """Получить одно дело для оценки: текст КП, город игры, ключ организаторов (их объяснение загадки
     и ответы на вопрос на месте) и то, что сдал и искал решатель."""
     with lock:
         try:
-            return session.get_case(case_id)
+            return with_pictures(session.get_case(case_id), session.attached())
         except ToolError as e:
             raise McpToolError(str(e)) from e
 

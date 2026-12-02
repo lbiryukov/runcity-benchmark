@@ -1,0 +1,153 @@
+{
+ "tbilisi2026/cp301": [
+  {
+   "skipped": "not a picture",
+   "source": "https://img.runcity.org/storage/7/a1/3a69e85cb6dc1e2f15a752caa62e4a17.mp3",
+   "source_bytes": 417122,
+   "source_sha256": "0620670922137df0a180ef1c91a16e24c085f0348fea747f962d4dfdec65858d"
+  }
+ ],
+ "tbilisi2026/cp305": [
+  {
+   "bytes": 725833,
+   "file": "cp305_1.jpg",
+   "format": "jpeg",
+   "height": 1178,
+   "sha256": "feb08e25443253b368077375fab1012f90b9ed862bac7cfaa1e55c4f871f36e7",
+   "source": "https://img.runcity.org/storage/a/9c/7e41ba4e3ba960998add1b0683e489ca.jpg",
+   "source_bytes": 2274789,
+   "source_sha256": "6fe13c0e83cd50ae3896770ada0c25af64f097d73162f43a29867c8e1c76f409",
+   "width": 1568
+  }
+ ],
+ "tbilisi2026/cp317": [
+  {
+   "bytes": 166066,
+   "file": "cp317_1.png",
+   "format": "png",
+   "height": 206,
+   "sha256": "6cdf1abfb645d5c6db8aef2de3e7fe656e13e7be383f23995537a567afa1843f",
+   "source": "https://img.runcity.org/storage/a/18/7af7b035d0f37be8a73026581c41518a.png",
+   "source_bytes": 143237,
+   "source_sha256": "52fc319e640151420e8b69a4408b279e6012a0ae810768f1c877c115e65e1697",
+   "width": 774
+  }
+ ],
+ "tbilisi2026/cp321": [
+  {
+   "bytes": 259870,
+   "file": "cp321_1.png",
+   "format": "png",
+   "height": 535,
+   "sha256": "a38df29eaec2cbd29f9576da9a12e9a2df4b585bbfa26250e3d8ffc3a07f3e71",
+   "source": "https://img.runcity.org/storage/5/bb/646964f9535f5ab5c00f6c1ab52e4bb5.png",
+   "source_bytes": 158680,
+   "source_sha256": "fb09976c486121a074b4b488a8f2c199147a7834d08f542accfafa31b742470d",
+   "width": 227
+  }
+ ],
+ "tbilisi2026/cp325": [
+  {
+   "bytes": 848900,
+   "file": "cp325_1.png",
+   "format": "png",
+   "height": 441,
+   "sha256": "070bc6aa06840165b6ff5861d4a25bc264978b337efe4fa40b92f642628742df",
+   "source": "https://img.runcity.org/storage/6/3a/7c6242c0971c6caab6c54de9243df3a6.png",
+   "source_bytes": 848802,
+   "source_sha256": "209d55db34680716ac2a64f83c91efb98f195b742e9fb560be8430b64ea88e33",
+   "width": 828
+  }
+ ],
+ "tbilisi2026/cp328": [
+  {
+   "bytes": 265304,
+   "file": "cp328_1.png",
+   "format": "png",
+   "height": 600,
+   "sha256": "7730dc21c26a3f9dddff6808fe6ae55a1efb65ffc3fcff254c03117f7322e8b0",
+   "source": "https://img.runcity.org/storage/0/93/df49a9029cbe2ad0b8b7403a01387930.png",
+   "source_bytes": 172742,
+   "source_sha256": "b027812135ccabbccbcc2d6775be5407843f3c929d01101802872e1558fa278b",
+   "width": 430
+  }
+ ],
+ "tbilisi2026/cp331": [
+  {
+   "bytes": 151933,
+   "file": "cp331_1.jpg",
+   "format": "jpeg",
+   "height": 1280,
+   "sha256": "60150fe210164a08b668473db98e7762ca239515379c1e1f4e3343d4d43be24d",
+   "source": "https://img.runcity.org/storage/4/4b/9f5289a822e7203e6b3e81473c0d94b4.jpg",
+   "source_bytes": 139091,
+   "source_sha256": "cdae6aa5cd8d517931971ca61f111ff48019a5bac7b2fba7354fb1f525d41189",
+   "width": 1128
+  }
+ ],
+ "tbilisi2026/cp332": [
+  {
+   "bytes": 335973,
+   "file": "cp332_1.jpg",
+   "format": "jpeg",
+   "height": 1280,
+   "sha256": "d1a835719bafbd37dc30004f23114015d4ce9f0c427cdf742a531c5e8a3e7358",
+   "source": "https://img.runcity.org/storage/8/c1/428677313230e059dcde11c2fd30bc18.jpg",
+   "source_bytes": 302367,
+   "source_sha256": "8aba8109bb836b0ae312e20e3ae1b501db9c1e7839765fcfe5296a1fa783317b",
+   "width": 960
+  }
+ ],
+ "tbilisi2026/cp333": [
+  {
+   "bytes": 264434,
+   "file": "cp333_1.jpg",
+   "format": "jpeg",
+   "height": 1280,
+   "sha256": "e6470478668e335e5dd30398f232cde8ce7c26edce545167ecc05004369308d9",
+   "source": "https://img.runcity.org/storage/4/93/a4c30af258c678048aa2f383566b1934.jpg",
+   "source_bytes": 240170,
+   "source_sha256": "fc85510584342858c7888eb58c6ea5b124868c242816872ed6e9625b45dfad59",
+   "width": 982
+  }
+ ],
+ "tbilisi2026/cp334": [
+  {
+   "bytes": 68893,
+   "file": "cp334_1.jpg",
+   "format": "jpeg",
+   "height": 628,
+   "sha256": "731a347c4e8c25255519cac0e83e391ab933afeee56a71a7a71f93b042f8f092",
+   "source": "https://img.runcity.org/storage/8/0c/94ee849ae209a23e32bfb63f1c0b80c8.jpg",
+   "source_bytes": 65195,
+   "source_sha256": "03707bf46afdb42e12fe564d0fd78ad558f00d0f53b281561efc7f8e92522b0d",
+   "width": 1280
+  }
+ ],
+ "tbilisi2026/cp335": [
+  {
+   "bytes": 229117,
+   "file": "cp335_1.jpg",
+   "format": "jpeg",
+   "height": 1280,
+   "sha256": "601b552674c71104cd3de0eb402c0c61c81040a19d835fd0f8f4891ccc7c7204",
+   "source": "https://img.runcity.org/storage/d/e5/cf4aeb32c765dac622e8ae1dda52ce5d.jpg",
+   "source_bytes": 202049,
+   "source_sha256": "e8c91fec6fa9129a8f22877f69ad94219ed91a798c6e18bc6dd16164f7687b11",
+   "width": 595
+  }
+ ],
+ "tbilisi2026/cp336": [
+  {
+   "bytes": 191581,
+   "file": "cp336_1.jpg",
+   "format": "jpeg",
+   "height": 1280,
+   "sha256": "f3b8ac057240489b957f168778a40e88a4242ff95fe9417ce1b11fcb8d922091",
+   "source": "https://img.runcity.org/storage/a/02/e9eb65ec9aa5d40fb0c2f3aa71dce02a.jpg",
+   "source_bytes": 175666,
+   "source_sha256": "f479ce0df44683a76845de949791a965e41a54ce1a9dea12ee6e9767c6ecadc6",
+   "width": 960
+  }
+ ]
+}
