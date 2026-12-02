@@ -1,0 +1,80 @@
+{
+ "kazan2026/cp303": [
+  {
+   "bytes": 127811,
+   "file": "cp303_1.png",
+   "format": "png",
+   "height": 214,
+   "sha256": "f0a6a1b8b69b34589f9bc52e080fda0d8a6855f29fc9515c8fc8dd3ebe878dcb",
+   "source": "https://img.runcity.org/storage/c/88/6c2f1d4cf5e1b7f991be3fac2d82588c.png",
+   "source_bytes": 72882,
+   "source_sha256": "d775a10cf13ffc129c2fb9f02a8a6e571be8dc60d59dd933eb1ae4a7a8db45e2",
+   "width": 504
+  }
+ ],
+ "kazan2026/cp310": [
+  {
+   "bytes": 306761,
+   "file": "cp310_1.png",
+   "format": "png",
+   "height": 515,
+   "sha256": "1cd8a116f677543d502ea7695fbca46fd708179a0fa22942bf462d58dd01e351",
+   "source": "https://img.runcity.org/storage/9/48/e10f4344d66a61d3f0ad3d151fa27489.png",
+   "source_bytes": 204495,
+   "source_sha256": "315480f206ccd8bce84de396c8c621624de36190dea84d696acb70f629f18412",
+   "width": 407
+  }
+ ],
+ "kazan2026/cp313": [
+  {
+   "bytes": 248155,
+   "file": "cp313_1.png",
+   "format": "png",
+   "height": 424,
+   "sha256": "4227d26582d43abe682ab841f3c1c0f21d61f5fb0b591485801c3be0f9230af5",
+   "source": "https://img.runcity.org/storage/6/76/5b0ba50ffccff70cc0a87f859c849766.png",
+   "source_bytes": 148868,
+   "source_sha256": "cb305de559c250705741ef6f1e5fc4447abc9992af61c9247d7a4a1524524b23",
+   "width": 467
+  }
+ ],
+ "kazan2026/cp319": [
+  {
+   "bytes": 145307,
+   "file": "cp319_1.jpg",
+   "format": "jpeg",
+   "height": 750,
+   "sha256": "28c0b9b3d1ebe2ec558b5aabd19684d543c629b5be84645cca6933d7add0bc47",
+   "source": "https://img.runcity.org/storage/1/09/e17a17fd5b9ed5c9919f432794ac4091.jpg",
+   "source_bytes": 146794,
+   "source_sha256": "24ebe076702d782d66331ef1c94c540a8a65b2a9292eb42f826e4dd73b4b0c14",
+   "width": 1000
+  }
+ ],
+ "kazan2026/cp325": [
+  {
+   "bytes": 430264,
+   "file": "cp325_1.png",
+   "format": "png",
+   "height": 590,
+   "sha256": "c84feb871d13c0a19b6f5bf64005bfa3e0af36fbd29588e697ddc557a4894001",
+   "source": "https://img.runcity.org/storage/3/4b/f382aac40c2bdb361e808df4b24874b3.png",
+   "source_bytes": 659369,
+   "source_sha256": "6ed5dedede3221a7f95a364151195b2af5b5805ad3136f76dfa7ac49c4628e4b",
+   "width": 758
+  }
+ ],
+ "kazan2026/cp326": [
+  {
+   "bytes": 331297,
+   "file": "cp326_1.png",
+   "format": "png",
+   "height": 745,
+   "sha256": "cbf190e8eec79ce21edae90718c241d0106d6ed4e2c858096fd44e7a56acbbb0",
+   "source": "https://img.runcity.org/storage/f/c0/566fcf67d20689bc41496c8e7db0fc0f.png",
+   "source_bytes": 326938,
+   "source_sha256": "e10d855715945e16ffe3d60ff16a8c4f97557dc314d3d81e51c7592bd9008adc",
+   "width": 576
+  }
+ ]
+}

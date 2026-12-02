@@ -15,6 +15,7 @@ was offered) and into the summary (`describe`).
 """
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
 import re
@@ -109,6 +110,25 @@ def _slim_usage(usage: dict | None) -> dict | None:
     return out
 
 
+def _without_pictures(block: dict) -> dict:
+    """A content block with every picture in it (its own, or those inside a tool result) reduced to a hash.
+
+    The hash is of the bytes the model was sent. The harness may re-encode a picture on the way, so it need
+    not equal the hash of the file the tool server read; the server's own call log has that one.
+    """
+    source = block.get("source")
+    if block.get("type") == "image" and isinstance(source, dict) and isinstance(source.get("data"), str):
+        try:
+            data = base64.b64decode(source["data"])
+        except ValueError:
+            data = source["data"].encode()
+        return {**block, "source": {"type": "omitted", "media_type": source.get("media_type"),
+                                    "sha256": hashlib.sha256(data).hexdigest(), "bytes": len(data)}}
+    if block.get("type") == "tool_result" and isinstance(block.get("content"), list):
+        return {**block, "content": [_without_pictures(b) if isinstance(b, dict) else b for b in block["content"]]}
+    return block
+
+
 def slim(entries: list[dict]) -> list[dict]:
     """The conversation without the harness's bookkeeping. Already slim input comes back unchanged.
 
@@ -116,7 +136,8 @@ def slim(entries: list[dict]) -> list[dict]:
     input and each result in full), timestamps, the model and effort of each turn, its token counts.
     Dropped: `attachment` lines (connector instructions, environment, tool lists, session links: the tools
     offered go into the header, the rest says nothing about the task), routing and permission records on
-    every line, the duplicate copy of each tool input, the signatures of reasoning blocks.
+    every line, the duplicate copy of each tool input, the signatures of reasoning blocks, and the bytes of
+    a picture a tool returned: the block stays, with the picture's hash and size in place of the data.
     """
     if entries and entries[0].get("type") == "header":
         return entries
@@ -141,8 +162,8 @@ def slim(entries: list[dict]) -> list[dict]:
             if "usage" in message:
                 message["usage"] = _slim_usage(message["usage"])
             if isinstance(message.get("content"), list):
-                message["content"] = [{k: v for k, v in b.items() if k != "signature"} if isinstance(b, dict) else b
-                                      for b in message["content"]]
+                message["content"] = [_without_pictures({k: v for k, v in b.items() if k != "signature"})
+                                      if isinstance(b, dict) else b for b in message["content"]]
             kept["message"] = message
         out.append(kept)
     return out

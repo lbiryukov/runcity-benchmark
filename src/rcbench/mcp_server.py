@@ -14,8 +14,9 @@ from pathlib import Path
 
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError as McpToolError
+from mcp.types import CallToolResult
 
-from .subscription import Session, ToolError
+from .subscription import Session, ToolError, with_pictures
 
 HOME = Path(os.environ.get("RCBENCH_HOME") or Path(__file__).resolve().parents[2])
 session = Session(HOME)
@@ -44,11 +45,12 @@ def call(tool: str, task_id: str, **args):
             raise McpToolError(str(e)) from e
 
 
-def get_task(task_id: str) -> dict:
+def get_task(task_id: str) -> CallToolResult:
     """Получить загадку по номеру задачи: текст КП, который получили участники, вопрос, который задают
     на месте, город игры, есть ли у задачи доступ в интернет и что он видит, и сколько веб-вызовов
     разрешено (поиски и чтения страниц считаются вместе)."""
-    return call("get_task", task_id)
+    task = call("get_task", task_id)
+    return with_pictures(task, session.attached())   # same thread as the call: the pictures are its own
 
 
 def web_search(task_id: str, queries: list[str]) -> list[dict]:
