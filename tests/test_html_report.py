@@ -64,7 +64,10 @@ def test_models_stand_by_family_weakest_first(tmp_path):
     assert info["fable"]["label"] == "Fable" and model_info("gpt-5.5")["label"] == "GPT-5.5"
     assert model_info("llama-9")["family"] == "Другие"       # an unknown model keeps its name and stands last
     page = build(runs, tmp_path / "report.html")
-    assert page["models"] == data["models"] and "heat-fam" in (tmp_path / "report.html").read_text(encoding="utf-8")
+    html = (tmp_path / "report.html").read_text(encoding="utf-8")
+    assert page["models"] == data["models"] and "heat-fam" in html
+    # on the page the models stand by their share without the web, and no family has a colour of its own
+    assert "const models = ranked(R);" in html and "--gpt-" not in html and "--fam-" not in html
 
 
 def test_model_key():

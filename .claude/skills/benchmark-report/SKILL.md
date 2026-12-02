@@ -10,12 +10,14 @@ directory per line (`#` starts a comment). The page is built by `rcbench html-re
 runs' `run.json`, `results.jsonl` and transcripts; nothing in it is edited by hand.
 
 What the page shows: a filter by game (the default) or, on a switch, by run; the share of riddles whose
-place the judge ruled `correct` by model and arm, the models standing by family (Claude, then GPT), weakest
-first in each, with a note under the chart when the models shown did not all run the same games (the bars
-are then comparable only within one game); a heatmap of how many riddles fall where: the weakest
-model of one family that solved a riddle (a row per model, then «никто») against the share of teams credited
-with it (tenths), with a family switch and an arm switch (no `live`). Models are ranked only inside a family
-(`MODEL_RANK`, `GPT_TIERS` in `html_report.py`): a model of a new family needs its ladder added there; a cell opens the list of its riddles, and a riddle there leads
+place the judge ruled `correct` by model and arm, with a note under the chart when the models shown did not
+all run the same games (the bars are then comparable only within one game); a heatmap of how many riddles
+fall where: the weakest model that solved a riddle (a row per model, then «никто») against the share of teams
+credited with it (tenths), with a switch that leaves the models of one family and an arm switch (no `live`).
+On every chart and in the table the models stand by the share of riddles they solved without the web
+(`closed`) among the rows shown, lowest first (`ranked` in the page's script); all models are drawn in the
+same colours, a family has none of its own. The ladders `MODEL_RANK` and `GPT_TIERS` in `html_report.py` only
+name the models and break ties: a model of a new family needs its names added there. A cell opens the list of its riddles, and a riddle there leads
 to its row of the table; and a table of riddles with one mark per model and arm; a mark opens the card
 with the answer, the clues, the searches and pages read, and the judge's verdict. A dot on a mark is
 a canary signal (the solver's text holds the on-site answer), and the last block of the page counts the
@@ -35,12 +37,12 @@ built from the same `runs.txt` with `--game 2026`. It has no filter (the newest 
 riddle is taken) and no `live` arm; `closed` and `dated` are named «без интернета» and «с интернетом». Every
 riddle carries a category: the easiest of Sphinx Light, Middle and Pro whose route has it (`LEVELS` in
 `html_report.py`, by the route slugs of `data/tasks/2026.jsonl`), or «Другие категории» when it is on none of
-them. The bars show one column per model and category: the dark part is the share without the web, the light
-part on top of it what the web adds (a light line across the column where the web gave less), with both numbers
-in two rows under the axis, grouped by category or, on a switch, by model. A share counted over fewer riddles
-than its group has (an answer lost to an infrastructure fault is left out) is starred and named under the
-chart. A model that ran in one arm only (the Codex runs have no web arm yet) has a column of that one part and a dash
-for the other. The groups go on as many rows as the page's width needs, and a model is named in two lines
+them. The bars show one column per model and category: the column is the share without the web, and the share
+with the web is a mark across the column at its height (`--net-on`), not a column of its own and not a part
+stacked on top; both numbers stand in two rows under the axis, grouped by category or, on a switch, by model.
+A share counted over fewer riddles than its group has (an answer lost to an infrastructure fault is left out)
+is starred and named under the chart. A model that ran in one arm only (the Codex runs have no web arm yet)
+has the column without the mark, or the mark alone, and a dash for the other. The groups go on as many rows as the page's width needs, and a model is named in two lines
 («Astra» over «GPT-6.2»), so the chart stays readable with many models. The heatmap has a category switch
 next to the family switch; the table has a category column, gives a model columns only for the arms it ran
 in, and closes its columns up when there are many. The builder reads the routes from the task file itself and prints

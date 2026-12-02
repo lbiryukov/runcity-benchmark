@@ -12,7 +12,7 @@
   --arm-closed: #257de0; --arm-snapshot: #f47230; --arm-dated: #00b894; --arm-live: #f2a600;
   --good: #0aac23; --warn: #fbb315; --bad: #dc3c3d; --none: #c2c2c2; --good-ink: #006c10; --canary: #7c4ddb;
   --seq-lo: #cce3fd; --seq-hi: #1757ac; --on-lo: #191919; --on-hi: #ffffff;
-  --net-off: #1757ac; --net-on: #8dbdf3;
+  --net-off: #1757ac; --net-on: #f47230;
 }
 @media (prefers-color-scheme: dark) {
   :root:where(:not([data-theme="light"])) {
@@ -22,7 +22,7 @@
     --arm-closed: #338ced; --arm-snapshot: #e76624; --arm-dated: #00a888; --arm-live: #d28e05;
     --none: #474747; --good-ink: #53c556; --canary: #a98bf5;
     --seq-lo: #0f4a96; --seq-hi: #9dc8f7; --on-lo: #efefef; --on-hi: #0b0b0b;
-    --net-off: #2a6fc4; --net-on: #a9cff8;
+    --net-off: #2a6fc4; --net-on: #e76624;
   }
 }
 :root[data-theme="dark"] {
@@ -32,7 +32,7 @@
   --arm-closed: #338ced; --arm-snapshot: #e76624; --arm-dated: #00a888; --arm-live: #d28e05;
   --none: #474747; --good-ink: #53c556; --canary: #a98bf5;
   --seq-lo: #0f4a96; --seq-hi: #9dc8f7; --on-lo: #efefef; --on-hi: #0b0b0b;
-  --net-off: #2a6fc4; --net-on: #a9cff8;
+  --net-off: #2a6fc4; --net-on: #e76624;
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--page); color: var(--ink);
@@ -58,6 +58,7 @@ h2 { font-size: 16px; margin: 0 0 4px; }
 .row { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
 .legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 13px; color: var(--ink-2); margin: 6px 0; }
 .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
+.legend i.mark { width: 18px; height: 4px; border-radius: 2px; vertical-align: 3px; }
 svg { display: block; width: 100%; max-width: 860px; min-width: 560px; height: auto; overflow: visible; }
 svg text { fill: var(--ink-2); font-size: 12px; font-variant-numeric: tabular-nums; }
 svg .val { fill: var(--ink); font-size: 12px; }
@@ -166,7 +167,8 @@ details summary { cursor: pointer; color: var(--accent); }
       <button data-group="level">По категории</button><button data-group="model">По модели</button></div></div>
     <p class="sub" id="bars-sub">Доля загадок, где судья признал место верным (correct), по модели и режиму. Сбои инфраструктуры и
       ответы без вердикта в знаменатель не входят. В фильтре по играм у каждой модели, ветки и загадки берётся
-      решение из последнего прогона; в фильтре по прогонам решения выбранных прогонов складываются.</p>
+      решение из последнего прогона; в фильтре по прогонам решения выбранных прогонов складываются. Модели стоят по
+      возрастанию доли загадок, решённых без интернета.</p>
     <div class="legend" id="bars-legend"></div>
     <div class="tablewrap" id="bars"></div>
     <p class="sub note" id="bars-note" hidden></p>
@@ -176,8 +178,8 @@ details summary { cursor: pointer; color: var(--accent); }
     <div class="row">
       <div><h2>Какая модель понадобилась</h2>
         <p class="sub">В клетке — число загадок. По горизонтали — доля команд, взявших КП на игре; по вертикали — самая
-          слабая модель выбранного семейства, решившая загадку в выбранном режиме: модели сравниваются по силе только
-          внутри семейства. Нажмите на клетку, чтобы увидеть её загадки.</p></div>
+          слабая модель, решившая загадку в выбранном режиме. Модели стоят по возрастанию доли загадок, решённых без
+          интернета; переключатель оставляет модели одного семейства. Нажмите на клетку, чтобы увидеть её загадки.</p></div>
       <div class="switches"><div class="seg" id="heat-fam" role="group" aria-label="Семейство моделей" hidden></div>
         <div class="seg" id="heat-level" role="group" aria-label="Категория" hidden></div>
         <div class="seg" id="heat-arm" role="group" aria-label="Режим"></div></div>
@@ -218,6 +220,16 @@ const mshort = m => (INFO[m] && INFO[m].short) || m;
 const mname = m => (INFO[m] && INFO[m].name) || m;            // the two lines of a narrow column's label
 const mseries = m => (INFO[m] && INFO[m].series) || "";
 const family = m => (INFO[m] && INFO[m].family) || "Другие";
+// The models of the rows shown, from the one that solved the fewest riddles without the web to the one that
+// solved the most; a model with no answers without the web stands last. Every chart and the table use it.
+function ranked(R) {
+  const share = m => {
+    const sub = R.filter(r => r.model === m && r.arm === "closed" && scored(r));
+    return sub.length ? sub.filter(r => r.outcome === "correct").length / sub.length : null;
+  };
+  return D.models.filter(m => R.some(r => r.model === m)).map((m, i) => ({m, i, v: share(m)}))
+    .sort((a, b) => (a.v == null) - (b.v == null) || (a.v ?? 0) - (b.v ?? 0) || a.i - b.i).map(x => x.m);
+}
 const SYMBOL = {correct: "✓", partial: "≈", wrong: "✗", infra: "?", declined: "⊘", ungraded: "?"};
 const OUTCOME = {correct: "место верно", partial: "рядом", wrong: "неверно", infra: "сбой инфраструктуры",
                  declined: "остановлено классификатором", ungraded: "нет вердикта"};
@@ -342,7 +354,7 @@ function bindTips(root) {
 // numbers stand in two rows under the axis, so nothing is written on the columns.
 function drawLevelBars() {
   const R = rows(), el = document.getElementById("bars"), note = document.getElementById("bars-note");
-  const models = D.models.filter(m => R.some(r => r.model === m));
+  const models = ranked(R);
   const levels = [...LEVELS.map(k => ({name: lname(k), short: lshort(k), has: t => t.level === k})),
                   {name: "Все загадки", short: "Все", has: () => true}];
   levels.forEach(lv => { lv.n = D.tasks.filter(lv.has).length; });
@@ -352,6 +364,7 @@ function drawLevelBars() {
   document.getElementById("bars-sub").textContent =
     "Доля загадок, где судья признал место верным (correct)." + (S.levels.length ? ` Категория загадки — самая лёгкая из ${S.levels.join(", ")}, ` +
     "в маршруте которой она есть, поэтому группы не пересекаются." : "") +
+    " Модели стоят по возрастанию доли загадок, решённых без интернета." +
     (LEVELS.includes(null) ? ` «${OTHER}» — загадки, которых в этих маршрутах нет: они стоят только в ${others.join(", ")}.` : "");
   note.hidden = true;
   if (!models.length) { el.innerHTML = '<div class="empty">Нет данных</div>'; return; }
@@ -372,14 +385,13 @@ function drawLevelBars() {
   const rowH = T + plotH + 122, W = L + groupW * perRow, H = rowH * Math.ceil(outer.length / perRow);
   const rowOf = i => Math.floor(i / perRow), baseOf = k => k * rowH + T + plotH;
   const y = (v, k) => k * rowH + T + plotH * (1 - v);
-  // a column part from v0 up to v1, rounded at the top when nothing stands on it
+  // a column from v0 up to v1, rounded at the top
   const part = (x, v0, v1, fill, round, k) => {
     const bottom = y(v0, k) - (v0 > 0 ? 2 : 0), top = y(v1, k), h = bottom - top, r = round ? Math.min(4, h, barW / 2) : 0;
     return h >= 1 ? `<path d="M${x},${bottom} V${top + r} Q${x},${top} ${x + r},${top} H${x + barW - r} Q${x + barW},${top} ${x + barW},${top + r} V${bottom} Z" fill="${fill}"/>` : "";
   };
   const line = (arm, st) => `${esc(alabel(arm))}: ${st ? `${st.ok} из ${st.n} (${pct(st.v)}), рядом: ${st.part}` : "нет данных"}`;
   const short = [];              // shares counted over fewer riddles than the group has
-  let lower = false;
   const num = (st, m, lv, arm) => {
     if (!st) return "—";
     if (st.n < lv.n) short.push(`${mlabel(m)} · ${lv.name} · ${alabel(arm)} — ${st.n} из ${lv.n}`);
@@ -393,9 +405,8 @@ function drawLevelBars() {
       s += `<text x="${L - 10}" y="${y(g, k) + 4}" text-anchor="end">${g * 100}%</text>`;
     }
     s += `<rect x="0" y="${base + 40}" width="${right}" height="44" rx="6" fill="var(--wash)"/>`;
-    [["dated", "--net-on", 58], ["closed", "--net-off", 77]].forEach(([arm, color, dy]) => {
-      s += `<rect x="10" y="${base + dy - 10}" width="10" height="10" rx="3" fill="var(${color})"/>` +
-           `<text x="26" y="${base + dy}">${esc(alabel(arm))}, %</text>`;
+    [["dated", 58], ["closed", 77]].forEach(([arm, dy]) => {
+      s += `<text x="10" y="${base + dy}">${esc(alabel(arm))}, %</text>`;
     });
   }
   outer.forEach((o, i) => {
@@ -403,15 +414,12 @@ function drawLevelBars() {
     inner.forEach((n, j) => {
       const m = byLevel ? n : o, lv = byLevel ? o : n;
       const off = share(m, lv, "closed"), on = share(m, lv, "dated");
-      const cx = gx + j * slot + slot / 2, x = cx - barW / 2, v0 = off ? off.v : 0;
+      const cx = gx + j * slot + slot / 2, x = cx - barW / 2;
       const tipHtml = `<b>${esc(mlabel(m))} · ${esc(lv.name)}</b><br>${line("dated", on)}<br>${line("closed", off)}`;
       s += `<g data-tip="${esc(tipHtml)}"><rect x="${cx - slot / 2}" y="${T}" width="${slot}" height="${H - T}" fill="transparent"/>`;
-      if (off) s += part(x, 0, off.v, "var(--net-off)", !(on && on.v > off.v), k);
-      if (on && on.v > v0) s += part(x, v0, on.v, "var(--net-on)", true, k);
-      if (on && off && on.v < off.v) {
-        lower = true;
-        s += `<rect x="${x - 3}" y="${y(on.v, k) - 2.5}" width="${barW + 6}" height="5" rx="2.5" fill="var(--net-on)" stroke="var(--surface)" stroke-width="1.5"/>`;
-      }
+      if (off) s += part(x, 0, off.v, "var(--net-off)", true, k);
+      // what the model solved with the web is a mark across the column at that height, not a column of its own
+      if (on) s += `<rect x="${x - 4}" y="${y(on.v, k) - 2.5}" width="${barW + 8}" height="5" rx="2.5" fill="var(--net-on)" stroke="var(--surface)" stroke-width="1.5"/>`;
       // a model is named in two lines, "Astra" over "GPT-6.2": the full name does not fit a column
       s += `<text x="${cx}" y="${base + 17}" text-anchor="middle" style="fill:var(--ink)">${esc(byLevel ? mname(n) : n.short)}</text>` +
            (byLevel && mseries(n) ? `<text x="${cx}" y="${base + 31}" text-anchor="middle" style="font-size:9.5px">${esc(mseries(n))}</text>` : "") +
@@ -423,11 +431,11 @@ function drawLevelBars() {
          (byLevel ? `<tspan style="fill:var(--ink-2);font-size:12px;font-weight:400"> · ${o.n}</tspan>` : "") + `</text>`;
   });
   el.innerHTML = s + "</svg>"; bindTips(el);
+  const webbed = R.some(r => r.arm === "dated" && scored(r));
   document.getElementById("bars-legend").innerHTML =
-    `<span><i style="background:var(--net-off)"></i>${esc(alabel("closed"))}</span>` +
-    `<span><i style="background:var(--net-on)"></i>${esc(alabel("dated"))}: верх столбика</span>` +
-    (byLevel ? `<span>число после названия группы — сколько в ней загадок</span>` : "") +
-    (lower ? `<span><i style="background:var(--net-on);width:16px;height:5px;vertical-align:2px"></i>${esc(alabel("dated"))} вышло ниже, чем без него</span>` : "");
+    `<span><i style="background:var(--net-off)"></i>${esc(alabel("closed"))} — столбик</span>` +
+    (webbed ? `<span><i class="mark" style="background:var(--net-on)"></i>${esc(alabel("dated"))} — отметка на уровне доли</span>` : "") +
+    (byLevel ? `<span>число после названия группы — сколько в ней загадок</span>` : "");
   if (short.length) {
     note.hidden = false;
     note.textContent = "* Доля посчитана не по всем загадкам группы: решения, оборванные сбоем инфраструктуры или лимитом подписки, " +
@@ -444,13 +452,13 @@ addEventListener("resize", () => {
 function drawBars() {
   if (S) return drawLevelBars();
   const R = rows();
-  const models = D.models.filter(m => R.some(r => r.model === m));
+  const models = ranked(R);
   const arms = D.arms.filter(a => R.some(r => r.arm === a));
   document.getElementById("bars-legend").innerHTML = arms.map(a => `<span><i style="background:${armColor(a)}"></i>${esc(a)}</span>`).join("");
   const el = document.getElementById("bars");
   if (!models.length) { el.innerHTML = '<div class="empty">Нет данных для выбранных прогонов</div>'; return; }
   const fams = [...new Set(models.map(family))];
-  const W = 760, B = fams.length > 1 ? 56 : 32, T = 22, H = 226 + T + B, L = 44, plotH = H - B - T;
+  const W = 760, B = fams.length > 1 ? 48 : 32, T = 22, H = 226 + T + B, L = 44, plotH = H - B - T;
   const groupW = (W - L) / models.length, barW = Math.min(44, (groupW - 24) / arms.length - 2);
   const y = v => T + plotH * (1 - v);
   let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Доля решённых загадок по моделям и режимам">`;
@@ -472,13 +480,10 @@ function drawBars() {
       if (path) s += `<path d="${path}" fill="${armColor(a)}"/>`;
       s += `<text class="val" x="${x + barW / 2}" y="${top - 6}" text-anchor="middle">${pct(v)}</text></g>`;
     });
-    s += `<text x="${gx + groupW / 2}" y="${T + plotH + 22}" text-anchor="middle" style="fill:var(--ink);font-size:13px">${esc(fams.length > 1 ? mshort(m) : mlabel(m))}</text>`;
-  });
-  if (fams.length > 1) fams.forEach(f => {            // the models of a family stand together: one caption under them
-    const first = models.findIndex(m => family(m) === f), n = models.filter(m => family(m) === f).length;
-    const x1 = L + first * groupW + 10, x2 = L + (first + n) * groupW - 10, yy = T + plotH + 34;
-    s += `<line x1="${x1}" x2="${x2}" y1="${yy}" y2="${yy}" stroke="var(--axis)"/>`;
-    s += `<text x="${(x1 + x2) / 2}" y="${yy + 16}" text-anchor="middle" style="font-size:12px">${esc(f)}</text>`;
+    // with models of several families the name takes two lines ("Astra" over "GPT-6.2")
+    const name = fams.length > 1 ? mname(m) : mlabel(m), cx = gx + groupW / 2;
+    s += `<text x="${cx}" y="${T + plotH + 22}" text-anchor="middle" style="fill:var(--ink);font-size:13px">${esc(name)}</text>`;
+    if (fams.length > 1 && mseries(m)) s += `<text x="${cx}" y="${T + plotH + 38}" text-anchor="middle" style="font-size:11px">${esc(mseries(m))}</text>`;
   });
   el.innerHTML = s + "</svg>"; bindTips(el);
   // Bars are comparable when the models solved the same riddles. Say so when a model has no run of a game shown.
@@ -499,12 +504,12 @@ const BINS = 10;                                        // tenths of the teams' 
 const binName = b => `${b * 100 / BINS}–${(b + 1) * 100 / BINS}%`;
 const needName = m => m == null ? "Никто не решил" : "Хватило " + mlabel(m);
 let heatCells = [];
-function weakest(taskId, arm, R, fam) {
-  const sub = R.filter(r => r.task === taskId && r.arm === arm && family(r.model) === fam);
+function weakest(taskId, arm, R, only, order) {      // `order`: the models, weakest first; `only`: a family, or null
+  const sub = R.filter(r => r.task === taskId && r.arm === arm && (!only || family(r.model) === only));
   if (!sub.some(scored)) return null;
-  const solved = D.models.filter(m => sub.some(r => r.model === m && r.outcome === "correct"));   // D.models: weakest first in a family
+  const solved = order.filter(m => sub.some(r => r.model === m && r.outcome === "correct"));
   return {model: solved.length ? solved[0] : null, by: solved.map(mlabel),
-          tried: D.models.filter(m => sub.some(r => r.model === m && scored(r))).map(mlabel)};
+          tried: order.filter(m => sub.some(r => r.model === m && scored(r))).map(mlabel)};
 }
 function drawHeatArms() {
   const box = document.getElementById("heat-arm"), arms = nonLive();
@@ -514,10 +519,10 @@ function drawHeatArms() {
   // the families that have a scored answer in this arm; the switch is shown only when there is a choice
   const R = rows(), fbox = document.getElementById("heat-fam");
   const fams = [...new Set(D.models.filter(m => R.some(r => r.model === m && r.arm === heatArm && scored(r))).map(family))];
-  if (!fams.includes(heatFam)) heatFam = fams[0] || null;
+  if (!fams.includes(heatFam)) heatFam = null;                    // null: the models of every family, one ladder
   fbox.hidden = fams.length < 2;
-  fbox.innerHTML = fams.map(f => `<button aria-pressed="${f === heatFam}" data-fam="${esc(f)}">${esc(f)}</button>`).join("");
-  fbox.querySelectorAll("button").forEach(b => b.onclick = () => { heatFam = b.dataset.fam; drawHeatArms(); drawHeat(); });
+  fbox.innerHTML = [null, ...fams].map(f => `<button aria-pressed="${f === heatFam}" data-fam="${esc(f || "")}">${esc(f || "Все модели")}</button>`).join("");
+  fbox.querySelectorAll("button").forEach(b => b.onclick = () => { heatFam = b.dataset.fam || null; drawHeatArms(); drawHeat(); });
   const lv = document.getElementById("heat-level");
   if (!LEVELS.length) return;
   lv.hidden = false;       // the first button is every riddle, the rest are LEVELS by index
@@ -527,13 +532,13 @@ function drawHeatArms() {
 }
 function drawHeat() {
   closePop();
-  const R = rows(), el = document.getElementById("heat");
+  const R = rows(), el = document.getElementById("heat"), order = ranked(R);
   const pts = D.tasks.filter(t => heatLevel === undefined || t.level === heatLevel)
-    .map(t => ({t, w: weakest(t.id, heatArm, R, heatFam)})).filter(p => p.w && p.t.human != null);
+    .map(t => ({t, w: weakest(t.id, heatArm, R, heatFam, order)})).filter(p => p.w && p.t.human != null);
   if (!pts.length) { el.innerHTML = '<div class="empty">Нет загадок с вердиктом в этом режиме</div>'; return; }
   // rows from the easiest riddles to the hardest: the models that ran in this arm, weakest first, then "nobody"
-  const levels = [...D.models.filter(m => family(m) === heatFam && R.some(r => r.model === m && r.arm === heatArm && scored(r))), null];
-  const W = 760, L = 112, R0 = 84, T = 22, B = 40, rowH = 36, plotW = W - L - R0, cw = plotW / BINS;
+  const levels = [...order.filter(m => (!heatFam || family(m) === heatFam) && R.some(r => r.model === m && r.arm === heatArm && scored(r))), null];
+  const W = 760, L = 128, R0 = 84, T = 22, B = 40, rowH = 36, plotW = W - L - R0, cw = plotW / BINS;
   const bottom = T + rowH * levels.length, H = bottom + B;
   heatCells = [];
   levels.forEach(m => { for (let b = 0; b < BINS; b++) heatCells.push({model: m, bin: b, list: []}); });
@@ -579,7 +584,7 @@ function openPop(g) {
   closePop(); hideTip();
   const c = heatCells[+g.dataset.cell];
   pop.innerHTML = `<div class="pop-head"><div><b>${esc(needName(c.model))} · команд ${binName(c.bin)}</b>` +
-    `<div class="muted">${riddles(c.list.length)} · ${S ? "" : "режим "}${esc(alabel(heatArm))} · модели ${esc(heatFam)}${heatLevel === undefined ? "" : " · " + esc(lname(heatLevel))}. Нажмите на загадку, чтобы перейти к ней в таблице.</div></div>` +
+    `<div class="muted">${riddles(c.list.length)} · ${S ? "" : "режим "}${esc(alabel(heatArm))} · ${heatFam ? "модели " + esc(heatFam) : "все модели"}${heatLevel === undefined ? "" : " · " + esc(lname(heatLevel))}. Нажмите на загадку, чтобы перейти к ней в таблице.</div></div>` +
     `<button class="btn" id="pop-close" aria-label="Закрыть">✕</button></div><div class="pop-list">` +
     c.list.map(({t, w}) => `<button class="pop-item" data-task="${esc(t.id)}"><span class="line"><span><b>${esc(t.id)}</b> · команд ${pct(t.human)}` +
       `${t.teams ? ` (${t.taken}/${t.teams})` : ""}${LEVELS.length ? " · " + esc(lshort(t.level)) : ""}</span><span class="go">к таблице ↓</span></span>` +
@@ -607,7 +612,7 @@ function gotoTask(id) {
 // ---------- table ----------
 function drawTable() {
   const R = rows(), el = document.getElementById("tasks");
-  const models = D.models.filter(m => R.some(r => r.model === m));
+  const models = ranked(R);
   const arms = nonLive().filter(a => R.some(r => r.arm === a));
   let tasks = D.tasks.filter(t => R.some(r => r.task === t.id));
   if (!tasks.length) { el.innerHTML = '<tr><td class="empty">Нет данных для выбранных прогонов</td></tr>'; return; }
@@ -702,7 +707,7 @@ function refresh() {
       games: {known: gameIds, selected: [...selGames]}, runs: {known: runIds, selected: [...selRuns]}}));
   } catch (e) {}
   const R = rows();
-  const what = S ? `Модели: ${D.models.filter(m => R.some(r => r.model === m)).map(mlabel).join(", ")}`
+  const what = S ? `Модели: ${ranked(R).map(mlabel).join(", ")}`
              : mode === "games" ? `Игр выбрано: ${selGames.size} из ${D.games.length}`
                                 : `Прогонов выбрано: ${selRuns.size} из ${D.runs.length}`;
   document.getElementById("summary").textContent =
