@@ -54,6 +54,7 @@ CODEX_HARNESS = frozenset({
     "followup_task", "interrupt_agent", "list_agents", "send_message", "spawn_agent", "wait_agent",
     "apply_patch", "clock__curr_time", "list_mcp_resources", "list_mcp_resource_templates", "read_mcp_resource"})
 CODEX_CELL = {"exec", "wait"}
+DATA_URL = re.compile(r"\Adata:(image/[\w.+-]+);base64,(.+)\Z", re.S)     # a picture as an address that is its bytes
 CODEX_HARNESS_ITEMS = {"collab_tool_call": "spawn_agent"}                # sub-agents: the same tools, nothing more
 USAGE_KEYS = ("input_tokens", "output_tokens", "cache_read_input_tokens", "cache_creation_input_tokens")
 TOKENS = {"input_tokens": "input_tokens", "output_tokens": "output_tokens",
@@ -108,6 +109,39 @@ def _slim_usage(usage: dict | None) -> dict | None:
     if thinking is not None:
         out["thinking_tokens"] = thinking
     return out
+
+
+def _digest(encoded: str) -> tuple[str, int]:
+    """Hash and size of a picture given as base64: of the bytes, or of the text itself if it does not decode."""
+    try:
+        data = base64.b64decode(encoded)
+    except ValueError:
+        data = encoded.encode()
+    return hashlib.sha256(data).hexdigest(), len(data)
+
+
+def codex_without_pictures(value):
+    """An event of `codex exec --json` with every picture in it reduced to its hash and size.
+
+    A picture is in such an event twice at most: as the block a tool returned (`{"type": "image", "data":
+    <base64>, ...}` inside the result of an `mcp_tool_call`) and as a `data:` address, the form in which the
+    JavaScript cell hands it on to the model. Whatever else the event says stays as it is.
+    """
+    if isinstance(value, list):
+        return [codex_without_pictures(v) for v in value]
+    if isinstance(value, str):
+        found = DATA_URL.match(value)
+        if not found:
+            return value
+        sha, size = _digest(found.group(2))
+        return f"data:{found.group(1)};omitted;sha256={sha};bytes={size}"
+    if not isinstance(value, dict):
+        return value
+    if value.get("type") == "image" and isinstance(value.get("data"), str):
+        sha, size = _digest(value["data"])
+        return {**{k: codex_without_pictures(v) for k, v in value.items() if k != "data"},
+                "data": {"omitted": True, "sha256": sha, "bytes": size}}
+    return {k: codex_without_pictures(v) for k, v in value.items()}
 
 
 def _without_pictures(block: dict) -> dict:

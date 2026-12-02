@@ -9,7 +9,7 @@ from fakes import make_task
 from rcbench import images
 from rcbench.subscription import Session, ToolError, start_run
 from rcbench.tasks import save_tasks
-from rcbench.trace import slim
+from rcbench.trace import codex_without_pictures, slim
 from test_subscription import answer, open_run, stdio
 
 URL = "https://img.runcity.org/storage/0/aa/named-after-the-answer.jpg"
@@ -145,6 +145,19 @@ def test_a_kept_transcript_holds_the_hash_of_a_picture_not_its_bytes():
     assert kept[0] == {"type": "text", "text": "{...}"}
     assert kept[1]["source"] == {"type": "omitted", "media_type": "image/jpeg", "bytes": len(data),
                                  "sha256": __import__("hashlib").sha256(data).hexdigest()}
+
+
+def test_a_codex_transcript_holds_the_hash_of_a_picture_not_its_bytes():
+    data = photo((800, 600))
+    encoded, sha = base64.b64encode(data).decode(), __import__("hashlib").sha256(data).hexdigest()
+    event = {"type": "item.completed", "item": {"type": "mcp_tool_call", "server": "rcbench", "tool": "get_task", "result": {
+        "content": [{"type": "text", "text": "{...}"}, {"type": "image", "data": encoded, "mimeType": "image/jpeg"}]},
+        "forwarded": [{"type": "input_image", "image_url": "data:image/jpeg;base64," + encoded}]}}
+    kept = codex_without_pictures(event)["item"]
+    assert kept["result"]["content"] == [{"type": "text", "text": "{...}"}, {"type": "image", "mimeType": "image/jpeg", "data": {
+        "omitted": True, "sha256": sha, "bytes": len(data)}}]
+    assert kept["forwarded"] == [{"type": "input_image", "image_url": f"data:image/jpeg;omitted;sha256={sha};bytes={len(data)}"}]
+    assert encoded not in json.dumps(kept) and codex_without_pictures("not an event") == "not an event"
 
 
 def test_the_report_reads_a_case_that_came_with_a_picture(tmp_path):

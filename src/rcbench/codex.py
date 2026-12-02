@@ -333,7 +333,7 @@ def _lines(pipe, path: Path, lock: threading.Lock) -> None:
             if not line:
                 continue
             try:
-                event = json.loads(line)
+                event = trace.codex_without_pictures(json.loads(line))    # a picture is kept as its hash
             except json.JSONDecodeError:
                 event = line                      # Codex printed something that is not an event; keep it as it is
             with lock:
