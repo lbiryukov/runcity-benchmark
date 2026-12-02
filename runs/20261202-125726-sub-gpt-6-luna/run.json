@@ -4,7 +4,7 @@
   "run_dir": "runs/20261202-125726-sub-gpt-6-luna",
   "created_at": "2026-12-02T12:57:27+00:00",
   "started_at": 1796216247.150235,
-  "status": "running",
+  "status": "incomplete",
   "model": "gpt-6-luna",
   "harness": "codex",
   "effort": "xhigh",
@@ -529,5 +529,23 @@
     "not named in --only": 38
   },
   "notes": [],
-  "updated_at": "2026-12-02T12:57:27+00:00"
+  "updated_at": "2026-12-02T14:37:40+00:00",
+  "usage": {
+    "five_hour": {
+      "spent_pct": 23.0,
+      "resets": 0,
+      "lower_bound": false
+    },
+    "seven_day": {
+      "spent_pct": 3.0,
+      "resets": 0,
+      "lower_bound": false
+    },
+    "snapshots": 4,
+    "segments": 1,
+    "now": {
+      "five_hour": 67.0,
+      "seven_day": 45.0
+    }
+  }
 }
