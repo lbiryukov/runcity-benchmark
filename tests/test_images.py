@@ -143,3 +143,16 @@ def test_a_kept_transcript_holds_the_hash_of_a_picture_not_its_bytes():
     assert kept[0] == {"type": "text", "text": "{...}"}
     assert kept[1]["source"] == {"type": "omitted", "media_type": "image/jpeg", "bytes": len(data),
                                  "sha256": __import__("hashlib").sha256(data).hexdigest()}
+
+
+def test_the_report_reads_a_case_that_came_with_a_picture(tmp_path):
+    from rcbench.html_report import _agent_notes
+    case = {"case_id": "r/closed/x2026/cp701", "checkpoint_text": "См. рисунок.", "key": {"organisers_explanation": "фонтан"}}
+    result = {"type": "tool_result", "content": [
+        {"type": "text", "text": json.dumps(case, ensure_ascii=False, indent=2)},
+        {"type": "image", "source": {"type": "omitted", "media_type": "image/png", "sha256": "0" * 64, "bytes": 1}},
+        {"type": "text", "text": "[Image: source: /root/.claude/projects/p/tool-results/mcp-rcjudge-blob-1.png]"}]}
+    path = tmp_path / "judge.jsonl"
+    path.write_text(json.dumps({"type": "user", "message": {"role": "user", "content": [result]}}, ensure_ascii=False) + "\n",
+                    encoding="utf-8")
+    assert _agent_notes(path)[1] == case

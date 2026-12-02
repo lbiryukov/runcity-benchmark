@@ -59,11 +59,24 @@ def _agent_notes(path: Path) -> tuple[list[str], dict]:
             if message:
                 notes.append(message.strip())
         elif first is None and block.get("type") == "tool_result":
-            try:
-                first = json.loads(_result_text(block))
-            except (json.JSONDecodeError, TypeError):
-                first = {}
+            first = _result_value(block)
     return notes, first or {}
+
+
+def _result_value(block: dict) -> dict:
+    """The JSON a tool returned. A result with a picture has more blocks than the JSON: the picture, and a
+    note the harness adds about where it kept a copy; the JSON is then the first text block that parses."""
+    content = block.get("content")
+    parts = [c.get("text", "") for c in content if isinstance(c, dict) and c.get("type") == "text"] \
+        if isinstance(content, list) else []
+    for text in (_result_text(block), *parts):
+        try:
+            value = json.loads(text)
+        except (json.JSONDecodeError, TypeError):
+            continue
+        if isinstance(value, dict):
+            return value
+    return {}
 
 
 def _web_calls(transcript: list[dict]) -> list[dict]:
