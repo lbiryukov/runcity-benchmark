@@ -4,7 +4,7 @@
   "run_dir": "runs/20261202-205447-sub-fable",
   "created_at": "2026-12-02T20:54:47+00:00",
   "started_at": 1796244887.9922054,
-  "status": "running",
+  "status": "incomplete",
   "model": "fable",
   "harness": "claude",
   "effort": "xhigh",
@@ -526,5 +526,23 @@
     "not named in --only": 38
   },
   "notes": [],
-  "updated_at": "2026-12-02T20:54:47+00:00"
+  "updated_at": "2026-12-02T22:24:10+00:00",
+  "usage": {
+    "five_hour": {
+      "spent_pct": 33.0,
+      "resets": 0,
+      "lower_bound": false
+    },
+    "seven_day": {
+      "spent_pct": 5.0,
+      "resets": 0,
+      "lower_bound": false
+    },
+    "snapshots": 2,
+    "segments": 1,
+    "now": {
+      "five_hour": 43.0,
+      "seven_day": 65.0
+    }
+  }
 }
