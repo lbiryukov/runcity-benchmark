@@ -529,23 +529,23 @@
     "not named in --only": 38
   },
   "notes": [],
-  "updated_at": "2026-12-02T13:18:51+00:00",
+  "updated_at": "2026-12-02T13:47:55+00:00",
   "usage": {
     "five_hour": {
-      "spent_pct": 0.0,
+      "spent_pct": 13.0,
       "resets": 0,
       "lower_bound": false
     },
     "seven_day": {
-      "spent_pct": 0.0,
+      "spent_pct": 1.0,
       "resets": 0,
       "lower_bound": false
     },
-    "snapshots": 1,
+    "snapshots": 2,
     "segments": 1,
     "now": {
-      "five_hour": 44.0,
-      "seven_day": 42.0
+      "five_hour": 57.0,
+      "seven_day": 43.0
     }
   }
 }
