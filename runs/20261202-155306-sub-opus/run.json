@@ -4,7 +4,7 @@
   "run_dir": "runs/20261202-155306-sub-opus",
   "created_at": "2026-12-02T15:53:07+00:00",
   "started_at": 1796226787.4694123,
-  "status": "running",
+  "status": "incomplete",
   "model": "opus",
   "harness": "claude",
   "effort": "xhigh",
@@ -526,5 +526,23 @@
     "not named in --only": 38
   },
   "notes": [],
-  "updated_at": "2026-12-02T15:53:07+00:00"
+  "updated_at": "2026-12-02T16:09:27+00:00",
+  "usage": {
+    "five_hour": {
+      "spent_pct": 18.0,
+      "resets": 0,
+      "lower_bound": false
+    },
+    "seven_day": {
+      "spent_pct": 2.0,
+      "resets": 0,
+      "lower_bound": false
+    },
+    "snapshots": 2,
+    "segments": 1,
+    "now": {
+      "five_hour": 18.0,
+      "seven_day": 48.0
+    }
+  }
 }
