@@ -89,5 +89,83 @@
    "source_sha256": "c251404e39da7e9560facb402c7ca64dd390d5cf9326492c3c42fe4337578066",
    "width": 1024
   }
+ ],
+ "berlin2026/cp768": [
+  {
+   "bytes": 405893,
+   "file": "cp768_1.jpg",
+   "format": "jpeg",
+   "height": 1087,
+   "sha256": "273b743acfa0ff04aca47b5894ed8ff58eef4c651b95fd9e7611a168730ef136",
+   "source": "https://img.runcity.org/storage/1/25/5137504daa7a39220e45eb314cf70251.png",
+   "source_bytes": 2693050,
+   "source_sha256": "64bc1d08d7b641943d63ee1996af07897d166597b9e4ec78dfe6a71c389adbd7",
+   "width": 1447
+  }
+ ],
+ "berlin2026/cp769": [
+  {
+   "bytes": 365472,
+   "file": "cp769_1.jpg",
+   "format": "jpeg",
+   "height": 1554,
+   "sha256": "22302076f5c318a1fba60e634f91c246667231cd42bb7cac9447eac14acb33c6",
+   "source": "https://img.runcity.org/storage/9/fb/b187f3207edc5aebb257f12969d00fb9.jpg",
+   "source_bytes": 492721,
+   "source_sha256": "e3d3a5eff0fa365d4f7588189f32e98dcdd6a9420327d143e3cf61839a0572a7",
+   "width": 800
+  }
+ ],
+ "berlin2026/cp770": [
+  {
+   "bytes": 109078,
+   "file": "cp770_1.jpg",
+   "format": "jpeg",
+   "height": 720,
+   "sha256": "ae3bcd23363af900183b8195043d1c687d535998d56764266b50c73d7ee0daa7",
+   "source": "https://img.runcity.org/storage/4/73/a950efb370802f946916bd5d98f8c734.jpg",
+   "source_bytes": 105911,
+   "source_sha256": "1c251eae134cf3fe60739043d98d96041424307bd8e14d4c62a0f94ad0604186",
+   "width": 1280
+  }
+ ],
+ "berlin2026/cp773": [
+  {
+   "bytes": 276544,
+   "file": "cp773_1.jpg",
+   "format": "jpeg",
+   "height": 1086,
+   "sha256": "2e67702fd71680e715b5347178e24c21b459236b57b90ab8eb03c6f4bdb99131",
+   "source": "https://img.runcity.org/storage/3/b9/2928800390c8c18399e0e3a7f0371b93.png",
+   "source_bytes": 2146023,
+   "source_sha256": "4b642fcdbde90623ef845dc51bffdc17d1dead8cdc0a0357772af469c0a38684",
+   "width": 1448
+  }
+ ],
+ "berlin2026/cp774": [
+  {
+   "bytes": 480697,
+   "file": "cp774_1.jpg",
+   "format": "jpeg",
+   "height": 1086,
+   "sha256": "fae3601609048a110e15adb7a056ba32c8572ba41ad5d601c78a953e2a2a2bdf",
+   "source": "https://img.runcity.org/storage/2/28/9e180df9dbb6e836337f783f15797282.png",
+   "source_bytes": 2737902,
+   "source_sha256": "7c0bc468851d15ac3d19710597ebf701192bfa2a57f753c99626a7fba65ebb70",
+   "width": 1448
+  }
+ ],
+ "berlin2026/cp776": [
+  {
+   "bytes": 628578,
+   "file": "cp776_1.jpg",
+   "format": "jpeg",
+   "height": 1254,
+   "sha256": "7ca67c95f59cb838d9c151294999717f521703bab5cd88a963952731711bbdcc",
+   "source": "https://img.runcity.org/storage/8/6f/0a59b87ce49b419089343f75b9e556f8.png",
+   "source_bytes": 3082402,
+   "source_sha256": "87b1334f8d4298bbf5c380adfb2c5ddeea2e381cb89b19c3c86d3e463696c6e7",
+   "width": 1254
+  }
  ]
 }
