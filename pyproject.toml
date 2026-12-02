@@ -13,6 +13,7 @@ dependencies = [
     "beautifulsoup4>=4.12",
     "requests>=2.31",
     "mcp>=2.3",
+    "pillow>=10",
 ]
 
 [project.optional-dependencies]

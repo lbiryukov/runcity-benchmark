@@ -57,6 +57,7 @@ from pathlib import Path
 from . import grade as G
 from . import guard
 from . import manifest as M
+from . import images
 from . import usage as U
 from . import trace
 from .errors import InfraError, PauseRun
@@ -88,6 +89,9 @@ WEB_NOTE = {
 }
 STOP = ("Веб-инструменты сейчас недоступны, и исправить это ты не можешь. Остановись и не сдавай ответ: эту "
         "задачу запустят заново позже.")
+# Present in what get_task returns only for a riddle that has pictures; a riddle without them reads as before.
+PICTURE_NOTE = ("К тексту КП приложено картинок: {n}. Они часть загадки: участники получили их вместе с текстом. "
+                "Картинки показаны ниже, сразу после этого описания.")
 NO_WEB = "У этой задачи нет доступа в интернет. Сдай лучший ответ, какой можешь."
 NO_CALLS_LEFT = "Веб-вызовы для этой задачи закончились. Сдай лучший ответ, какой можешь."
 NOTHING_TO_JUDGE = "По этому номеру ответ не сдан; судить нечего."
@@ -149,7 +153,7 @@ def start_run(home: Path, task_files: list[Path], model: str, arms: tuple[str, .
               limit: int | None = None, margin_days: int = 1, quota: int | None = None, max_requests: int = 100,
               with_images: bool = False, allow_old_games: bool = False, effort: str = "xhigh",
               guard_mode: str = "model", guard_model: str = guard.DEFAULT_MODEL,
-              model_cutoff: str | None = None) -> dict:
+              model_cutoff: str | None = None, only: list[str] | None = None) -> dict:
     if effort not in EFFORTS:
         raise ValueError(f"effort must be one of {EFFORTS}")
     if guard_mode not in guard.MODES:
@@ -163,9 +167,18 @@ def start_run(home: Path, task_files: list[Path], model: str, arms: tuple[str, .
     # Photo riddles wait until the solver can be shown the picture.
     strictest = next((arm for arm in ("snapshot", "dated") if arm in arms), arms[0])
     picked, excluded, notes = select(tasks, strictest, margin_days, limit, with_images, allow_old_games,
-                                     model_cutoff)
+                                     model_cutoff, only)
     if not picked:
         raise ValueError("no tasks to run: every checkpoint was excluded. " + " ".join(notes))
+    # A picture riddle is shown from the repository, never from the site: the files and their hashes are fixed
+    # here, so every solver and judge of the run gets the same bytes.
+    pictures = {t.id: images.of_task(home, t) for t in picked if "image" in t.media}
+    absent = sorted(i for i, found in pictures.items() if not found)
+    if absent:
+        raise ValueError(f"the pictures of {len(absent)} riddles are not in data/images/ (download them with "
+                         f"`rcbench images <task files>`): {', '.join(absent)}")
+    pictures = {i: [{"file": p["file"], "format": p["format"], "sha256": p["sha256"]} for p in found]
+                for i, found in pictures.items()}
     if "snapshot" in arms:
         spent = Quota(home / "data" / "quota.json", quota)
         if min(spent.remaining("search"), spent.remaining("context")) <= 0:
@@ -179,7 +192,7 @@ def start_run(home: Path, task_files: list[Path], model: str, arms: tuple[str, .
     files = {str(Path(f).resolve()): M.sha256_file(Path(f)) for f in task_files}
     config = {"model": model, "effort": effort, "arms": list(arms), "margin_days": margin_days,
               "max_requests": max_requests, "with_images": with_images, "allow_old_games": allow_old_games,
-              "limit": limit, "model_cutoff": str(model_cutoff),
+              "limit": limit, "model_cutoff": str(model_cutoff), **({"only": sorted(only)} if only else {}),
               "judge_model": "opus (pinned in .claude/agents/riddle-judge.md)",
               # what keeps the game's own pages from the solvers of the snapshot and dated arms
               "guard": guard_mode, "guard_model": guard_model if guard_mode == "model" else None,
@@ -187,9 +200,10 @@ def start_run(home: Path, task_files: list[Path], model: str, arms: tuple[str, .
               "deny": {arm: list(deny_for(arm)) for arm in arms if arm in WEB_ARMS}}
     run = {"schema": SCHEMA, "run_id": run_id, "run_dir": str(run_dir), "created_at": M.now(), "started_at": time.time(),
            "status": "running", **config, "quota": quota,
-           "config": config, "config_sha": M.fingerprint(config, code, prompts, files),
+           "config": config, "config_sha": M.fingerprint(config, code, prompts, files, *([pictures] if pictures else [])),
            "code": code, "environment": M.environment(), "prompts": prompts,
-           "task_files": list(files), "tasks": {"files": files, "selected": [t.id for t in picked], "excluded": excluded},
+           "task_files": list(files), "tasks": {"files": files, "selected": [t.id for t in picked], "excluded": excluded,
+                                                **({"pictures": pictures} if pictures else {})},
            "task_ids": [t.id for t in picked],
            "solver_ids": [f"{run_id}/{arm}/{t.id}" for arm in arms for t in picked],
            "skipped": excluded, "notes": notes}
@@ -304,7 +318,7 @@ class Session:
             if self.calls(run, solver_id) and not self.stored(run, "answers", solver_id):
                 self.interrupt(run, solver_id, f"the run was paused: {run['pause']['reason']}")
             raise ToolError(STOP)
-        self._local.more = {}
+        self._local.more, self._local.attached = {}, []
         handler = getattr(self, f"_{tool}")
         inspect.signature(handler).bind(run, solver_id, arm, task, **args)   # a call with the wrong arguments is the caller's fault
         try:
@@ -340,9 +354,26 @@ class Session:
 
     def _get_task(self, run: dict, solver_id: str, arm: str, task: Task) -> dict:
         day = self._cutoff(run, task).date().isoformat() if arm != "closed" else None
+        shown = self._attach(run, task)
+        if shown:
+            self._local.more = {"pictures": shown}      # the call log says which files went out, not their bytes
         return {"task_id": solver_id, "game": task.event_title, "city": task.city, "web": WEB_NOTE[arm].format(date=day),
-                "checkpoint_text": task.description, "on_site_question": task.question,
+                "checkpoint_text": task.description, **({"pictures": PICTURE_NOTE.format(n=len(shown))} if shown else {}),
+                "on_site_question": task.question,
                 "web_calls_allowed": 0 if arm == "closed" else _max_requests(run)}
+
+    def _attach(self, run: dict, task: Task) -> list[dict]:
+        """Read the pictures the run recorded for this riddle and hold them for the tool server to send
+        beside the text. Returns what was attached: file and hash. A file that is gone or has changed is a
+        fault of the harness, not of the caller."""
+        recorded = (run.get("tasks") or {}).get("pictures", {}).get(task.id, [])
+        self._local.attached = [(images.read(self.home, p), p["format"]) for p in recorded]
+        return [{"file": p["file"], "sha256": p["sha256"]} for p in recorded]
+
+    def attached(self) -> list[tuple[bytes, str]]:
+        """The pictures of the call this thread has just made, as (bytes, format); each is handed out once."""
+        out, self._local.attached = getattr(self._local, "attached", []), []
+        return out
 
     def _web(self, run: dict, solver_id: str, arm: str, task: Task, tool: str, **args) -> list[dict]:
         if arm == "closed":
@@ -420,6 +451,7 @@ class Session:
 
     def get_case(self, case_id: str) -> dict:
         """Everything the judge needs: the riddle, the organisers' key, and what the solver did."""
+        self._local.attached = []
         run, arm, task = self.locate(case_id)
         answer = self.stored(run, "answers", case_id)
         if not answer:
@@ -427,7 +459,7 @@ class Session:
         trail = [{"tool": c["tool"], "input": c["input"],
                   "results": [{"title": r.get("title"), "url": r.get("url")} for r in c["output"]]}
                  for c in self.calls(run, case_id) if c["tool"] in WEB_TOOLS and not c["error"]]
-        return build_case(case_id, task, answer, arm != "closed", trail)
+        return build_case(case_id, task, answer, arm != "closed", trail, pictures=len(self._attach(run, task)))
 
     def submit_verdict(self, case_id: str, place: str, reasoning: str, knows_answer: bool, comment: str) -> str:
         run, _, _ = self.locate(case_id)
@@ -440,6 +472,26 @@ class Session:
         self._store(run, "verdicts", case_id, {"place": place, "reasoning": reasoning,
                                                "knows_answer": bool(knows_answer), "comment": comment, "at": M.now()})
         return "recorded"
+
+
+def with_pictures(value: dict, pictures: list[tuple[bytes, str]]):
+    """What a tool server sends for a task or a case: the JSON text, then the riddle's pictures, if it has any.
+
+    Without pictures the result is what it always was, the text and the same value as structured content.
+    With pictures it carries no structured content: a client that is given one may show it instead of the
+    content blocks, and the pictures would be lost on the way.
+    """
+    import base64
+
+    import pydantic_core
+    from mcp.types import CallToolResult, ImageContent, TextContent
+
+    text = TextContent(type="text", text=pydantic_core.to_json(value, fallback=str, indent=2).decode())
+    if not pictures:
+        return CallToolResult(content=[text], structured_content=value)
+    shown = [ImageContent(type="image", data=base64.b64encode(data).decode(), mime_type=f"image/{fmt}")
+             for data, fmt in pictures]
+    return CallToolResult(content=[text, *shown])
 
 
 def _max_requests(run: dict) -> int:

@@ -53,6 +53,16 @@ def cmd_scrape(a: argparse.Namespace) -> None:
                   f"It cannot be run in snapshot mode, so its results cannot be told apart from leakage.")
 
 
+def cmd_images(a: argparse.Namespace) -> None:
+    from .images import ROOT, fetch_event
+    for path in a.tasks:
+        tasks = load_tasks(path)
+        got = fetch_event(tasks, a.home, refresh=a.refresh)
+        print(f"{path.stem}: {got['riddles']} riddles with attachments -> {a.home / ROOT / path.stem}: "
+              f"{got['stored']} pictures stored, {got['kept']} already there, "
+              f"{got['skipped']} attachments that are not pictures")
+
+
 def _select(tasks, mode: str, a: argparse.Namespace):
     picked, excluded, notes = select(tasks, mode, a.margin_days, a.limit, a.with_images, a.allow_old_games,
                                      a.model_cutoff)
@@ -277,7 +287,7 @@ def cmd_sub_start(a: argparse.Namespace) -> None:
     try:
         run = start_run(a.home, a.tasks, a.model, tuple(arms), a.limit, a.margin_days, a.quota, a.max_requests,
                         a.with_images, a.allow_old_games, a.effort, a.guard, a.guard_model,
-                        model_cutoff=a.model_cutoff)
+                        model_cutoff=a.model_cutoff, only=a.only)
     except (ValueError, PauseRun) as e:
         raise SystemExit(f"run not started: {e}")
     for note in run["notes"]:
@@ -507,6 +517,12 @@ def main() -> None:
     s.add_argument("--refresh", action="store_true", help="download the pages again instead of using data/raw")
     s.set_defaults(func=cmd_scrape)
 
+    im = sub.add_parser("images", help="download the pictures attached to riddles into data/images/<event>/")
+    im.add_argument("tasks", nargs="+", type=Path, help="task files, e.g. data/tasks/kazan2026.jsonl")
+    im.add_argument("--refresh", action="store_true", help="download again what is already stored")
+    im.add_argument("--home", type=Path, default=Path.cwd(), help="repository root (where data/ lives)")
+    im.set_defaults(func=cmd_images)
+
     r = sub.add_parser("run", help="run a model over the riddles")
     r.add_argument("tasks", nargs="*", type=Path)
     r.add_argument("--resume", type=Path, metavar="RUN_DIR",
@@ -583,7 +599,10 @@ def main() -> None:
                     help="web calls (searches and page reads together) one solver may make")
     ss.add_argument("--model-cutoff", required=True,
                     help="knowledge cutoff of the solvers' model, YYYY-MM-DD; only games played after it are taken")
-    ss.add_argument("--with-images", action="store_true", help="also take riddles that need a picture")
+    ss.add_argument("--with-images", action="store_true",
+                    help="also take riddles that have a picture; the pictures must be in data/images/ (rcbench images)")
+    ss.add_argument("--only", nargs="+", metavar="ID",
+                    help="take only these checkpoints, e.g. kazan2026/cp304; one that a rule excludes is refused")
     ss.add_argument("--allow-old-games", action="store_true",
                     help="closed and live arms only: take games older than the 365-day snapshot window")
     ss.set_defaults(func=cmd_sub_start)

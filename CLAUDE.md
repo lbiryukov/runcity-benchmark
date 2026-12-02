@@ -8,8 +8,8 @@ published answers. `README.md` has the design; `src/rcbench/` the code; tests ru
 - After every run, update the HTML report (`benchmark-report` skill) with the finished runs and commit
   it together with the run.
 - This repository is private and must stay so while it holds `data/tasks/` (Runcity's riddles with
-  the published answers), `data/cache/` (copies of pages the solvers were shown) and `runs/` (results
-  and transcripts). These are committed: they are the benchmark's database. `data/quota.json` counts
+  the published answers), `data/images/` (the riddles' pictures), `data/cache/` (copies of pages the
+  solvers were shown) and `runs/` (results and transcripts). These are committed: they are the benchmark's database. `data/quota.json` counts
   the Perplexity Time Machine requests ever spent and has to survive between sessions.
 - `data/tasks/` and `data/raw/` hold the published answers: do not open them unless the task is
   about the scraper itself.
@@ -20,6 +20,9 @@ published answers. `README.md` has the design; `src/rcbench/` the code; tests ru
   directory. Keep it that way: nothing a tool does may depend on which run was opened last.
 - What the solver, the judge and the leak-checking model read is in Russian, as the riddles are: agent
   files, the rubric, `guard.PROMPT`, tool descriptions and tool messages. Keep new text for them in Russian.
+- A riddle's picture reaches a solver or a judge as bytes beside the text of `get_task` / `get_case`, from
+  the copy in `data/images/` (`rcbench images`) whose hash the run recorded; never as an address, which
+  is on runcity.org. A result that carries a picture carries no structured content.
 - Solvers are not asked for coordinates and no distance is measured; the score is the judge's verdict on the
   named place. The judge's rubric is in `src/rcbench/judge.py` and, word for word, in
   `.claude/agents/riddle-judge.md`; change both together.
