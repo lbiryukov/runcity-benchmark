@@ -4,7 +4,7 @@
   "run_dir": "runs/20261202-124345-sub-gpt-6.2-sol",
   "created_at": "2026-12-02T12:43:46+00:00",
   "started_at": 1796215426.2985733,
-  "status": "incomplete",
+  "status": "completed",
   "model": "gpt-6.2-sol",
   "harness": "codex",
   "effort": "xhigh",
@@ -157,10 +157,10 @@
     "not named in --only": 69
   },
   "notes": [],
-  "updated_at": "2026-12-02T12:44:58+00:00",
+  "updated_at": "2026-12-02T12:45:27+00:00",
   "usage": {
     "five_hour": {
-      "spent_pct": 0.0,
+      "spent_pct": 3.0,
       "resets": 0,
       "lower_bound": false
     },
@@ -169,10 +169,10 @@
       "resets": 0,
       "lower_bound": false
     },
-    "snapshots": 1,
+    "snapshots": 2,
     "segments": 1,
     "now": {
-      "five_hour": 36.0,
+      "five_hour": 39.0,
       "seven_day": 41.0
     }
   }
