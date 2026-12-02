@@ -28,4 +28,9 @@ published answers. `README.md` has the design; `src/rcbench/` the code; tests ru
   solver hands in `clues`, a short account of which words of the riddle point where. A solver stopped by a
   classifier is `declined` (`rcbench sub-declined`), not an infrastructure failure, and is not run again
   under the same wording.
+- Models of OpenAI are run through the Codex CLI on the ChatGPT subscription: `sub-start --harness codex`, then
+  `rcbench codex-solve` (`src/rcbench/codex.py`). Codex gets the solver's instructions from the two
+  `riddle-solver*.md` files, which must keep saying the same below their headers, and works in a Codex home of
+  its own (`~/.codex-rcbench`), never the user's `~/.codex`. A tool Codex offers the model that is not in
+  `trace.CODEX_HARNESS` stops the run before it starts; do not add to that list without checking what the tool can reach.
 - Work on a branch and open a draft pull request; `main` is the stable line.

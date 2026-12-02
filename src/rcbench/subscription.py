@@ -30,6 +30,11 @@ Time Machine requests, which belongs to the account. A run that stopped, for
 whatever reason, is continued from its directory (`rcbench sub-resume`), and what
 was done is not done again.
 
+A solver that ran into its output limit and gave no answer has failed the riddle, whatever stopped it
+afterwards: a turn that ends on the limit is told to go on, so such a solver thinks until a usage limit or the
+operator ends it, and that end is not what kept the answer from coming. It is recorded as `exhausted`, scores
+as an unsolved riddle (`no_answer`) and is not run again.
+
 Four things are kept apart from "the solver failed":
 - an infrastructure failure of the web tools interrupts the id; it is run again later and scores nothing;
 - a spent budget or a rejected key pauses the whole run and notifies the operator;
@@ -52,7 +57,7 @@ import re
 import threading
 import time
 from datetime import date, datetime, timezone
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
 from . import grade as G
 from . import guard
@@ -71,6 +76,9 @@ SCHEMA = 2                               # 2: ids carry the run, no coordinates,
 ARMS = ("closed", "dated", "snapshot", "live")
 WEB_ARMS = ("dated", "snapshot", "live")
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
+# Who starts the solvers: an orchestrating Claude Code session (subagents on the Claude subscription), or
+# `rcbench codex-solve` (`codex exec` processes on the ChatGPT subscription, see codex.py).
+HARNESSES = ("claude", "codex")
 RUN_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 # Which subagent solves an id. A closed id goes to an agent that has no web tools at all.
 SOLVER_AGENT = {"closed": "riddle-solver-offline", "dated": "riddle-solver", "snapshot": "riddle-solver",
@@ -129,6 +137,13 @@ def solver_wording(prompts: dict) -> str:
                          {name: text for name, text in tools.items() if name.startswith("rcbench.")})
 
 
+def task_file(home: Path, recorded: str) -> Path:
+    """A task file of a run. A run records the path it was opened with; in another copy of the repository,
+    on another machine or system, the same file is the one of that name under `data/tasks`."""
+    path = Path(recorded)
+    return path if path.exists() else home / "data" / "tasks" / PureWindowsPath(recorded).name
+
+
 def split_id(solver_id: str) -> tuple[str | None, str, str]:
     """(run id, arm, task id) of a solver id. The run id is None for an id from before ids carried it."""
     parts = solver_id.split("/")
@@ -149,9 +164,11 @@ def start_run(home: Path, task_files: list[Path], model: str, arms: tuple[str, .
               limit: int | None = None, margin_days: int = 1, quota: int | None = None, max_requests: int = 100,
               with_images: bool = False, allow_old_games: bool = False, effort: str = "xhigh",
               guard_mode: str = "model", guard_model: str = guard.DEFAULT_MODEL,
-              model_cutoff: str | None = None) -> dict:
+              model_cutoff: str | None = None, harness: str = "claude") -> dict:
     if effort not in EFFORTS:
         raise ValueError(f"effort must be one of {EFFORTS}")
+    if harness not in HARNESSES:
+        raise ValueError(f"harness must be one of {HARNESSES}")
     if guard_mode not in guard.MODES:
         raise ValueError(f"guard must be one of {guard.MODES}")
     if margin_days < MIN_MARGIN_DAYS:
@@ -176,8 +193,11 @@ def start_run(home: Path, task_files: list[Path], model: str, arms: tuple[str, .
     run_dir = Path("runs") / run_id
     (home / run_dir).mkdir(parents=True, exist_ok=False)   # a new run never inherits another run's files
     code, prompts = M.code_version(), _prompts(home)
+    if harness == "codex":
+        from . import codex                 # what a Codex solver is given besides the tools: its configuration
+        prompts["codex"] = {"config": codex.config_text(home)}
     files = {str(Path(f).resolve()): M.sha256_file(Path(f)) for f in task_files}
-    config = {"model": model, "effort": effort, "arms": list(arms), "margin_days": margin_days,
+    config = {"model": model, "harness": harness, "effort": effort, "arms": list(arms), "margin_days": margin_days,
               "max_requests": max_requests, "with_images": with_images, "allow_old_games": allow_old_games,
               "limit": limit, "model_cutoff": str(model_cutoff),
               "judge_model": "opus (pinned in .claude/agents/riddle-judge.md)",
@@ -185,7 +205,7 @@ def start_run(home: Path, task_files: list[Path], model: str, arms: tuple[str, .
               "guard": guard_mode, "guard_model": guard_model if guard_mode == "model" else None,
               # the sites a solver of each web arm can neither find nor open; none in the live arm
               "deny": {arm: list(deny_for(arm)) for arm in arms if arm in WEB_ARMS}}
-    run = {"schema": SCHEMA, "run_id": run_id, "run_dir": str(run_dir), "created_at": M.now(), "started_at": time.time(),
+    run = {"schema": SCHEMA, "run_id": run_id, "run_dir": run_dir.as_posix(), "created_at": M.now(), "started_at": time.time(),
            "status": "running", **config, "quota": quota,
            "config": config, "config_sha": M.fingerprint(config, code, prompts, files),
            "code": code, "environment": M.environment(), "prompts": prompts,
@@ -200,7 +220,7 @@ def start_run(home: Path, task_files: list[Path], model: str, arms: tuple[str, .
 
 def _point(home: Path, run_dir: Path) -> None:
     (home / RUN_FILE).parent.mkdir(parents=True, exist_ok=True)
-    (home / RUN_FILE).write_text(json.dumps({"run_dir": str(run_dir)}), encoding="utf-8")
+    (home / RUN_FILE).write_text(json.dumps({"run_dir": Path(run_dir).as_posix()}), encoding="utf-8")
 
 
 class Session:
@@ -242,7 +262,7 @@ class Session:
         if solver_id not in run["solver_ids"]:
             raise ToolError(f"неизвестный номер {solver_id!r}")
         _, arm, task_id = split_id(solver_id)
-        return arm, next(t for f in run["task_files"] for t in load_tasks(Path(f)) if t.id == task_id)
+        return arm, next(t for f in run["task_files"] for t in load_tasks(task_file(self.home, f)) if t.id == task_id)
 
     def _path(self, run: dict, kind: str, solver_id: str) -> Path:
         ext = "jsonl" if kind == "calls" else "json"
@@ -464,16 +484,22 @@ def status(home: Path, run_dir: Path | None = None) -> dict:
     interrupted = [i for i in run["solver_ids"] if session.stored(run, "interrupted", i)]
     answered = [i for i in run["solver_ids"] if session.stored(run, "answers", i)]
     declined = [i for i in run["solver_ids"] if session.stored(run, "declined", i) and i not in interrupted]
-    return {"paused": (run.get("pause") or {}).get("reason"),
+    exhausted = [i for i in run["solver_ids"] if session.stored(run, "exhausted", i)
+                 and i not in interrupted and i not in answered]
+    return {"harness": run.get("harness", "claude"),       # who starts the solvers of this run
+            "paused": (run.get("pause") or {}).get("reason"),
             "paused_all_arms": bool((run.get("pause") or {}).get("soft")),
             # whether an id was started is asked of the file, not of its records: a log that cannot be read
             # must not take the status of the whole run down with it
             "to_solve": [i for i in run["solver_ids"]
-                         if not session.started(run, i) and i not in interrupted and i not in declined],
+                         if not session.started(run, i) and i not in interrupted and i not in declined
+                         and i not in exhausted],
             "to_retry": interrupted,
             "to_judge": [i for i in answered if not session.stored(run, "verdicts", i)],
             # stopped by a safety classifier before an answer: not solved again under the same wording
-            "declined": declined}
+            "declined": declined,
+            # ran into the output limit and gave no answer: an unsolved riddle, not solved again
+            "exhausted": exhausted}
 
 
 def solver_agent(solver_id: str) -> str:
@@ -481,13 +507,35 @@ def solver_agent(solver_id: str) -> str:
     return SOLVER_AGENT[split_id(solver_id)[1]]
 
 
-def mark_infra(home: Path, solver_id: str, reason: str) -> None:
-    """The orchestrator's way to say a subagent died for reasons that are not the model's (usage limit, crash)."""
+def _exhaust(session: Session, run: dict, solver_id: str, stops: int, then: str | None = None) -> dict:
+    """Record that the solver ran into its output limit and gave no answer: the riddle is unsolved, the id is
+    not run again, and whatever ended the solver afterwards is kept as a note, not as the cause."""
+    marker = session._path(run, "interrupted", solver_id)
+    if marker.exists():
+        marker.unlink()
+    record = {"kind": "exhausted", "stops": stops, "at": M.now(),
+              "reason": f"the solver ran into its output limit {stops} time(s) and gave no answer"
+                        + (f"; it was then stopped: {then}" if then else "")}
+    session._store(run, "exhausted", solver_id, record)
+    return record
+
+
+def mark_infra(home: Path, solver_id: str, reason: str, transcripts_root: Path | None = None) -> dict | None:
+    """The orchestrator's way to say a subagent died for reasons that are not the model's (usage limit, crash).
+
+    A solver that had run into its output limit by then did not lose its answer to that death: it is recorded
+    as exhausted, an unsolved riddle, and the record is returned. Otherwise the id is interrupted and run again.
+    """
     session = Session(home)
     run, _, _ = session.locate(solver_id)
     if session.stored(run, "answers", solver_id):
         raise ValueError(f"{solver_id} has a recorded answer; it is not an infrastructure failure")
+    stops = trace.output_limit_stops(home / run["run_dir"], solver_id, local_name(solver_id),
+                                     transcripts_root or Path.home() / ".claude" / "projects", run.get("started_at", 0.0))
+    if stops:
+        return _exhaust(session, run, solver_id, stops, reason)
     session.interrupt(run, solver_id, reason)
+    return None
 
 
 def mark_declined(home: Path, solver_id: str, reason: str) -> dict:
@@ -556,9 +604,9 @@ def redo(home: Path, solver_id: str, reason: str) -> None:
     does not stand, for example an answer given after a safety classifier had stopped the solver mid-way."""
     session = Session(home)
     run, _, _ = session.locate(solver_id)
-    if not session.started(run, solver_id):
+    if not session.started(run, solver_id) and not session.stored(run, "exhausted", solver_id):
         raise ValueError(f"{solver_id} has no attempt to set aside")
-    for kind in ("interrupted", "declined"):
+    for kind in ("interrupted", "declined", "exhausted"):
         marker = session._path(run, kind, solver_id)
         if marker.exists():
             marker.unlink()         # the record written below says why the attempt was set aside
@@ -602,9 +650,11 @@ def resume_run(home: Path, run_dir: Path | None = None, quota: int | None = None
         marker = session._path(run, "interrupted", solver_id)
         if marker.exists():
             _set_aside(session, run, solver_id, marker)
+            session._path(run, "exhausted", solver_id).unlink(missing_ok=True)   # noted before the interruption
             retried.append(solver_id)
     files = (run.get("tasks") or {}).get("files") or {}
-    tasks_changed = sorted(f for f, sha in files.items() if not Path(f).exists() or M.sha256_file(Path(f)) != sha)
+    tasks_changed = sorted(f for f, sha in files.items()
+                           if not task_file(home, f).exists() or M.sha256_file(task_file(home, f)) != sha)
     run.setdefault("resumes", []).append({"at": M.now(), "code": code, "retried": retried,
                                           "retried_declined": retried_declined, "declined_kept": declined_kept,
                                           "wording": wording,
@@ -685,6 +735,12 @@ def finish_run(home: Path, transcripts_root: Path | None = None, run_dir: Path |
         verdict = session.stored(run, "verdicts", solver_id)
         interrupted = session.stored(run, "interrupted", solver_id)
         declined = session.stored(run, "declined", solver_id)
+        exhausted = session.stored(run, "exhausted", solver_id)
+        solver = traces[solver_id]["solver"] or {}
+        # A solver that ran into its output limit and has no answer failed the riddle, also when nothing
+        # recorded how it ended (the operator stopped it, or its calls were set aside for another try).
+        if not (answer or declined or interrupted or exhausted) and solver.get("output_limit_stops"):
+            exhausted = _exhaust(session, run, solver_id, solver["output_limit_stops"])
         ok = lambda tool: sum(1 for c in calls if c["tool"] == tool and not c["error"])  # noqa: E731
         if interrupted:
             state = "infra_error"
@@ -692,9 +748,10 @@ def finish_run(home: Path, transcripts_root: Path | None = None, run_dir: Path |
             state = "judged" if verdict else "answered"
         elif declined:
             state = G.DECLINED
+        elif exhausted:
+            state = "no_answer"
         else:
             state = "no_answer" if calls else "not_started"
-        solver = traces[solver_id]["solver"] or {}
         seconds = solver.get("seconds")
         row = {"run_id": run.get("run_id"), "config_sha": run.get("config_sha"),
                "task_id": task.id, "solver_id": solver_id, "model": run["model"], "effort": effort, "mode": arm,
@@ -709,13 +766,16 @@ def finish_run(home: Path, transcripts_root: Path | None = None, run_dir: Path |
                "seconds": seconds if seconds is not None else _seconds(calls),
                "turns": solver.get("turns"),
                **{name: solver.get(name) for name in (*trace.TOKENS.values(), "thinking_tokens")},
-               "calls": str(session._path(run, "calls", solver_id).relative_to(run_dir)) if calls else None,
+               "calls": session._path(run, "calls", solver_id).relative_to(run_dir).as_posix() if calls else None,
                "guard": _guard_total(run, arm, calls),
                "transcript": [_step(c, task, arm, _deny(run, arm)) for c in calls],
                "trace": {role: traces[solver_id][role] for role in ("solver", "judge")},
                "human_rate": task.human_rate, "human_taken": task.human_taken, "human_teams": task.human_teams}
         if interrupted:
             row["error"] = interrupted["reason"]
+        elif exhausted and not answer:
+            row["error"] = exhausted["reason"]
+            row["exhausted"] = {k: exhausted.get(k) for k in ("stops", "at")}
         elif state == G.DECLINED:
             row["error"] = declined["reason"]
             row["declined"] = {k: declined.get(k) for k in ("category", "wording", "at")}

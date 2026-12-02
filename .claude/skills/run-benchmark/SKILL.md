@@ -207,6 +207,11 @@ others' spend. Report the spend of such a group once, from the first `start` sna
    - If a subagent did not start or died for a reason that is not the model's (an error from the
      Agent tool, a usage limit, a crashed session), record it yourself:
      `rcbench sub-infra <id> "<what happened>"`. Do not leave it to count as an unsolved riddle.
+     The command reads the solver's transcript first: a solver that had run into its output limit
+     (a turn ended with `max_tokens`) and gave no answer is recorded as `exhausted`, not as an
+     infrastructure failure. That riddle is unsolved (`no_answer`), whatever stopped the solver
+     afterwards, and the id is not run again; the command says so. `sub-status` lists such ids
+     under `exhausted` and finds the ones nobody recorded.
    - A solver that ends with `API Error: … safeguards flagged this message` (with
      `Details: [reasoning_extraction]` or another category) was stopped by a safety classifier of
      the API. That is neither the model failing nor the infrastructure. Record it with the error
@@ -266,6 +271,42 @@ others' spend. Report the spend of such a group once, from the first `start` sna
    number of window resets and the caveat that it is account-wide), and anything that went wrong
    (subagents that did not start, a pause, ids left unjudged, transcripts not found, a solver that
    ran at another effort). Compare arms only within the same model, effort and task set.
+
+## Runs solved by Codex
+
+A run opened with `--harness codex` has its riddles solved by OpenAI models through the Codex CLI, on the
+ChatGPT subscription, on a machine where `codex` is installed. Everything above holds, with these
+differences:
+
+- You start no solver subagents and need no `riddle-solver` agent types. One command solves what is left
+  of the run with a pool of `codex exec` processes; run it in the background and wait for it:
+
+  ```bash
+  rcbench codex-solve runs/<run> --parallel 3
+  ```
+
+  It replaces step 2 for the solvers as well: before any solver starts it renders what Codex would send
+  the model and refuses to go on if a tool outside the benchmark is offered, if the solver's instructions
+  are missing, or if Codex is not signed in. If it says Codex is not signed in, ask the user to run
+  `rcbench codex-login` themselves: it is interactive. Do not sign in for them and do not point the
+  benchmark at their everyday Codex home.
+- `--model` is the exact Codex model (`gpt-6.2-sol`), and the knowledge cutoff to check in step 4 is that
+  model's, from OpenAI's model page. Ask the user if you cannot confirm it.
+- Judging is unchanged (step 6): a `riddle-judge` subagent for every id under `to_judge`, started as the
+  solvers finish (`rcbench sub-status runs/<run>` lists them) or after the command ends.
+- The command keeps a reserve of the ChatGPT weekly limit: once less than 30% of it is left
+  (`--min-weekly-left`), it pauses the run and starts no more solvers, in this run or any other. Do not lower
+  the reserve unless the user says so: an account with credits goes on past its plan's limit without a word,
+  and the reserve is what keeps the run inside the subscription. The command prints the share used when it ends;
+  put it in the report.
+- If the command reports `PAUSED`, the reserve or the ChatGPT subscription's limit was reached, or several solvers failed
+  for reasons that are not the model's. Tell the user; once it is fixed, `rcbench sub-resume runs/<run>`
+  and the same `codex-solve` command go on from where the run stopped.
+- The usage snapshots of "Subscription usage" count the Claude subscription only: here that is the
+  judges and the leak check. Say so in the report; the ChatGPT side is in `runs/<run>/codex/limits.jsonl`
+  (the weekly share used after each solver), account-wide like the Claude figures.
+- The rule about what you may read is the same. A Codex solver's transcript under `runs/` holds the
+  riddle; do not open it.
 
 ## Continuing a run in a later session
 

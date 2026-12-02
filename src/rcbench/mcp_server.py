@@ -44,7 +44,6 @@ def call(tool: str, task_id: str, **args):
             raise McpToolError(str(e)) from e
 
 
-@server.tool()
 def get_task(task_id: str) -> dict:
     """Получить загадку по номеру задачи: текст КП, который получили участники, вопрос, который задают
     на месте, город игры, есть ли у задачи доступ в интернет и что он видит, и сколько веб-вызовов
@@ -52,7 +51,6 @@ def get_task(task_id: str) -> dict:
     return call("get_task", task_id)
 
 
-@server.tool()
 def web_search(task_id: str, queries: list[str]) -> list[dict]:
     """Поиск в интернете. В одном вызове можно отправить до 5 запросов: вызов стоит одинаково при любом
     их числе, а число вызовов ограничено, поэтому объединяй близкие запросы. Возвращает заголовок,
@@ -60,7 +58,6 @@ def web_search(task_id: str, queries: list[str]) -> list[dict]:
     return call("web_search", task_id, queries=queries)
 
 
-@server.tool()
 def read_pages(task_id: str, urls: list[str]) -> list[dict]:
     """Прочитать текст веб-страниц по адресам. Отправляй несколько адресов в одном вызове: число вызовов
     ограничено. Страница, которую нельзя показать, возвращается со статусом вместо текста: no_content
@@ -69,7 +66,6 @@ def read_pages(task_id: str, urls: list[str]) -> list[dict]:
     return call("read_pages", task_id, urls=urls)
 
 
-@server.tool()
 def submit_answer(task_id: str, place: str, clues: str, onsite_answer: str = "") -> str:
     """Сдать окончательный ответ, один раз.
 
@@ -86,6 +82,11 @@ def submit_answer(task_id: str, place: str, clues: str, onsite_answer: str = "")
 
 
 TOOLS = ("get_task", "web_search", "read_pages", "submit_answer")
+# A harness that cannot itself keep a tool from a solver (Codex) starts the server with the tools the solver
+# may have, and the server then does not have the others at all: RCBENCH_TOOLS=get_task,submit_answer.
+OFFERED = tuple(t for t in TOOLS if t in (os.environ.get("RCBENCH_TOOLS") or ",".join(TOOLS)).split(","))
+for _name in OFFERED:
+    server.tool()(globals()[_name])
 
 
 def main() -> None:

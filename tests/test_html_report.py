@@ -51,6 +51,25 @@ def test_canary_signals_are_counted_at_the_bottom_and_marked_in_the_table(tmp_pa
     assert "drawCanary();" in html and '" canary"' in html
 
 
+def test_models_stand_by_family_weakest_first(tmp_path):
+    """Claude and GPT models are two ladders: each ordered weakest first, neither ranked against the other."""
+    from rcbench.html_report import model_info
+    runs = [_run(tmp_path, f"r{n}", m, [_row(m, "closed", "x/cp1", "correct")])
+            for n, m in enumerate(["gpt-6.2-sol", "fable", "gpt-6-luna", "gpt-6.2-astra", "haiku", "gpt-6.1-terra", "gpt-6-sol"])]
+    data = collect(runs)
+    assert data["models"] == ["haiku", "fable", "gpt-6-luna", "gpt-6.1-terra", "gpt-6-sol", "gpt-6.2-sol", "gpt-6.2-astra"]
+    info = data["model_info"]
+    assert {m: info[m]["family"] for m in ("haiku", "gpt-6.2-sol")} == {"haiku": "Claude", "gpt-6.2-sol": "GPT"}
+    assert (info["gpt-6.2-sol"]["label"], info["gpt-6.2-sol"]["short"]) == ("GPT-6.2 Sol", "6.2 Sol")
+    assert info["fable"]["label"] == "Fable" and model_info("gpt-5.5")["label"] == "GPT-5.5"
+    assert model_info("llama-9")["family"] == "Другие"       # an unknown model keeps its name and stands last
+    page = build(runs, tmp_path / "report.html")
+    html = (tmp_path / "report.html").read_text(encoding="utf-8")
+    assert page["models"] == data["models"] and "heat-fam" in html
+    # on the page the models stand by their share without the web, and no family has a colour of its own
+    assert "const models = ranked(R);" in html and "--gpt-" not in html and "--fam-" not in html
+
+
 def test_model_key():
     assert model_key("claude-sonnet-5-5") == "sonnet" and model_key("Opus") == "opus" and model_key("x") == "x"
 
@@ -64,3 +83,36 @@ def test_games_and_run_order(tmp_path):
     assert data["games"] == [{"id": "g", "title": "G"}]
     assert [r["id"] for r in data["runs"]] == ["r-old", "r-new"] and data["runs"][1]["games"] == ["g"]
     assert {r["game"] for r in data["results"]} == {"g"}
+
+
+def _task(task_id, routes):
+    from rcbench.tasks import Task
+    game, _, cp = task_id.partition("/")
+    return Task(id=task_id, event=game, event_title="Бегущий Город 2026", event_date="2026-09-19", cp=cp[2:], kind="riddle",
+                place_label="Загадка", description="д", question="в", answers=["о"], explanation="к", lat=0.0, lon=0.0,
+                routes=routes)
+
+
+def test_one_game_page_grades_riddles_by_the_easiest_category_and_drops_live(tmp_path):
+    from rcbench.tasks import save_tasks
+    save_tasks([_task("2026/cp1", ["lion-pro", "sphynx-pro", "sphynx-light"]), _task("2026/cp2", ["sphynx-pro", "sphynx-middle"]),
+                _task("2026/cp3", ["sphynx-pro"]), _task("2026/cp4", ["angel"])], tmp_path / "tasks" / "2026.jsonl")
+    spb = _run(tmp_path, "r1", "sonnet", [_row("sonnet", arm, f"2026/cp{n}", "correct")
+                                         for n in (1, 2, 3, 4) for arm in ("closed", "dated", "live")])
+    other = _run(tmp_path, "r2", "sonnet", [_row("sonnet", "closed", "g/cp2", "wrong")])
+    data = collect([spb, other], "2026", tmp_path / "tasks")
+    assert data["single"] == {"game": "2026", "title": "Бегущий Город 2026, Санкт-Петербург",
+                              "levels": ["Sphinx Light", "Sphinx Middle", "Sphinx Pro"]}
+    assert [t["level"] for t in data["tasks"]] == ["Sphinx Light", "Sphinx Middle", "Sphinx Pro", None]
+    assert data["arms"] == ["closed", "dated"] and [r["id"] for r in data["runs"]] == ["r1"] and len(data["results"]) == 8
+    out = tmp_path / "spb.html"
+    build([spb, other], out, "2026", tmp_path / "tasks")
+    assert '"single": {"game": "2026"' in out.read_text(encoding="utf-8")
+    assert "single" not in collect([spb, other]) and "level" not in collect([spb, other])["tasks"][0]
+
+
+def test_one_game_page_needs_the_game_s_task_file(tmp_path):
+    import pytest
+    run = _run(tmp_path, "r1", "sonnet", [_row("sonnet", "closed", "2026/cp1", "correct")])
+    with pytest.raises(FileNotFoundError):
+        collect([run], "2026", tmp_path / "nowhere")
