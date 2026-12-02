@@ -120,6 +120,13 @@ def _digest(encoded: str) -> tuple[str, int]:
     return hashlib.sha256(data).hexdigest(), len(data)
 
 
+def picture_shown(address) -> dict:
+    """Hash and size of a picture a model was sent as a `data:` address; of the address itself if it is not one."""
+    found = DATA_URL.match(address) if isinstance(address, str) else None
+    sha, size = _digest(found.group(2)) if found else _digest(str(address))
+    return {"sha256": sha, "bytes": size}
+
+
 def codex_without_pictures(value):
     """An event of `codex exec --json` with every picture in it reduced to its hash and size.
 
@@ -330,6 +337,8 @@ def _describe_codex(entries: list[dict], role: str) -> dict:
                  if isinstance(w, dict) and (w.get("window_minutes") or 0) >= 7 * 24 * 60), None)
     out = {"harness": "codex", "models": [model] if model else [], "efforts": [level] if level else [],
            "recorded_by_codex": bool(session.get("effort")), "thread_id": thread,
+           # the pictures the model was sent, by hash; None when Codex's session log was not read
+           "pictures_shown": session.get("pictures_shown"),
            "chatgpt_weekly_used_percent": week.get("used_percent") if week else None, "tools": tools,
            "tools_offered": header.get("tools_offered"), "ids_used": ids, "turns": turns,
            "started_at": min(stamps) if stamps else None, "ended_at": max(stamps) if stamps else None, "seconds": None,

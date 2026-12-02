@@ -255,11 +255,18 @@ def prepare(home: Path, run: dict, binary: str, out=print) -> dict[bool, list[st
 
 
 def session_facts(thread_id: str | None) -> dict:
-    """What Codex itself recorded about a solver's session: the model and the effort the turn ran with, and
-    the state of the subscription's limits after it. Read from the session log Codex keeps in its home, which
-    is then removed: it repeats the transcript, riddle and answer included."""
+    """What Codex itself recorded about a solver's session: the model and the effort the turn ran with, the
+    state of the subscription's limits after it, and the pictures that were put before the model. Read from
+    the session log Codex keeps in its home, which is then removed: it repeats the transcript, riddle and
+    answer included.
+
+    A picture a tool returns does not reach a model under Codex by itself. The model calls its tools from a
+    JavaScript cell and is sent what the cell's script puts out: the picture only if the script passes the
+    block on with `image(...)`, otherwise its base64 as text, cut short. Only the session log shows which it
+    was: the output of a tool call as the model was sent it, where a picture is an `input_image` item.
+    """
     logs = list((codex_home() / "sessions").glob(f"**/rollout-*{thread_id}.jsonl")) if thread_id else []
-    facts: dict = {}
+    facts: dict = {"pictures_shown": []} if logs else {}
     for log in logs:
         for line in log.read_text(encoding="utf-8", errors="replace").split("\n"):
             try:
@@ -273,6 +280,12 @@ def session_facts(thread_id: str | None) -> dict:
                 facts.update({k: payload[k] for k in ("model", "effort") if payload.get(k)})
             if isinstance(payload.get("rate_limits"), dict):
                 facts["rate_limits"] = payload["rate_limits"]
+            if entry.get("type") == "response_item" and str(payload.get("type")).endswith("_output"):
+                for item in payload["output"] if isinstance(payload.get("output"), list) else []:
+                    if isinstance(item, dict) and item.get("type") == "input_image":
+                        shown = trace.picture_shown(item.get("image_url"))
+                        if shown not in facts["pictures_shown"]:
+                            facts["pictures_shown"].append(shown)
         try:
             log.unlink()
         except OSError:

@@ -22,7 +22,7 @@ REPO = Path(__file__).resolve().parents[1]
 DAY = (datetime.now(timezone.utc) - timedelta(days=40)).date().isoformat()
 
 FAKE = r'''#!{python}
-import json, os, sys, tomllib
+import base64, json, os, sys, tomllib
 from pathlib import Path
 args = sys.argv[1:]
 mode = os.environ.get("FAKE_CODEX", "answer")
@@ -74,9 +74,18 @@ elif args[0] == "exec":
         say({"type": "turn.completed", "usage": {"input_tokens": 10, "cached_input_tokens": 0, "output_tokens": 5}})
         sys.exit(0)
     def tool(name, **more):
+        out = session.call(name, task_id, **more)
+        held = session.attached() if name == "get_task" else []        # the riddle's pictures, as the server sends them
+        blocks = [{"type": "image", "data": base64.b64encode(d).decode(), "mimeType": "image/" + f} for d, f in held]
         say({"type": "item.completed", "item": {"id": "i", "type": "mcp_tool_call", "server": "rcbench", "tool": name,
-                                               "arguments": {"task_id": task_id, **more}, "status": "completed"}})
-        return session.call(name, task_id, **more)
+                                               "arguments": {"task_id": task_id, **more}, "status": "completed",
+                                               **({"result": {"content": [{"type": "text", "text": "{}"}, *blocks]}} if blocks else {})}})
+        # what the model was sent for the call: the picture itself only if its script passed the block on
+        sent = ([{"type": "input_image", "image_url": "data:%s;base64,%s" % (b["mimeType"], b["data"])} for b in blocks]
+                if mode == "shows-picture" else [{"type": "input_text", "text": json.dumps(blocks)[:2000]}])
+        with log.open("a", encoding="utf-8") as f:
+            f.write("\n" + json.dumps({"type": "response_item", "payload": {"type": "custom_tool_call_output", "output": sent}}))
+        return out
     say({"type": "error", "message": "Reconnecting... 2/5 (stream disconnected before completion)"})
     tool("get_task")
     if mode == "shell":
@@ -332,6 +341,42 @@ def test_an_effort_other_than_the_runs_is_flagged_from_codex_own_record(home, bi
     monkeypatch.setenv("FAKE_EFFORT", "low")
     codex.solve(home, Path(run["run_dir"]), limit=1, binary=binary, out=lambda _: None)
     assert "solver ran at effort low, the run is set to xhigh" in rows(home, run)[run["solver_ids"][0]]["flags"]
+
+
+def test_a_picture_the_model_was_not_shown_is_flagged(home, binary, monkeypatch):
+    """Under Codex the model is sent what its own script puts out: the picture, or only its base64 as text."""
+    import hashlib
+    import io
+
+    from PIL import Image
+
+    from rcbench import images
+    from rcbench.tasks import load_tasks
+    path = home / "data" / "tasks" / "x2026.jsonl"
+    tasks = load_tasks(path)
+    tasks[0].image_urls, tasks[0].media = ["https://img.runcity.org/storage/0/aa/a.jpg"], ["image"]
+    save_tasks(tasks, path)
+    raw = io.BytesIO()
+    Image.new("RGB", (800, 600), "navy").save(raw, "JPEG")
+    images.fetch_event(tasks, home, download=lambda url: raw.getvalue(), delay=0)
+    cutoff = (datetime.now(timezone.utc) - timedelta(days=500)).date().isoformat()
+    seen = {}
+    for model, mode in (("gpt-blind", "answer"), ("gpt-looks", "shows-picture")):
+        monkeypatch.setenv("FAKE_CODEX", mode)
+        run = S.start_run(home, [path], model, arms=("closed",), guard_mode="off", model_cutoff=cutoff, harness="codex",
+                          with_images=True, only=["x2026/cp700"])
+        stored, = run["tasks"]["pictures"]["x2026/cp700"]
+        assert codex.solve(home, Path(run["run_dir"]), binary=binary, out=lambda *_: None) == {"answered": 1}
+        seen[model], = rows(home, run).values()
+        kept = (home / run["run_dir"] / "transcripts" / "solver_closed_x2026_cp700.jsonl").read_text(encoding="utf-8")
+        data = (home / stored["file"]).read_bytes()
+        assert hashlib.sha256(data).hexdigest() == stored["sha256"] in kept          # the hash is kept, the bytes are not
+        assert __import__("base64").b64encode(data).decode()[:200] not in kept
+        assert not list((home / "codex-home" / "sessions").glob("**/rollout-*.jsonl"))
+    assert seen["gpt-blind"]["trace"]["solver"]["pictures_shown"] == []
+    assert seen["gpt-blind"]["flags"] == ["the solver's model was not shown the riddle's picture: 0 of 1 reached it as a picture"]
+    assert seen["gpt-looks"]["trace"]["solver"]["pictures_shown"] == [{"sha256": stored["sha256"], "bytes": len(data)}]
+    assert seen["gpt-looks"]["flags"] == []
 
 
 def test_codex_is_started_without_an_api_key_in_reach(monkeypatch):

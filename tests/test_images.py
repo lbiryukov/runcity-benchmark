@@ -82,8 +82,6 @@ def test_a_picture_riddle_is_not_run_before_its_picture_is_stored(home):
     assert run["task_ids"] == ["x2026/cp700", "x2026/cp701"]                  # the mp3 one stays out: it needs audio
     recorded, = run["tasks"]["pictures"]["x2026/cp701"]
     assert recorded["file"] == "data/images/x2026/cp701_1.jpg" and len(recorded["sha256"]) == 64
-    with pytest.raises(ValueError, match="not run on Codex yet"):             # nobody has seen a picture reach it
-        open_run(home, "gpt-x", arms=("closed",), with_images=True, harness="codex")
 
 
 def test_only_narrows_a_run_to_named_checkpoints(home):
