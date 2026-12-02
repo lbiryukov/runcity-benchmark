@@ -323,5 +323,18 @@
    "source_sha256": "fe9e2d073322eec21b24cfd7556fdcc756f10579628d9fa81719d8b6ec18315d",
    "width": 931
   }
+ ],
+ "2026/cp757": [
+  {
+   "bytes": 574712,
+   "file": "cp757_1.png",
+   "format": "png",
+   "height": 738,
+   "sha256": "75ca7eb76531e25ae4543b27c2e770fe79aeebb49f2197a17047aa316873fb40",
+   "source": "https://img.runcity.org/storage/c/8d/0c28a9dc65e98aa4a6007b879a3f28dc.png",
+   "source_bytes": 670482,
+   "source_sha256": "c95f3bc4e053a4f6653f41c034330ac7d8b2e46a3e5c542f0184795f35156937",
+   "width": 639
+  }
  ]
 }
