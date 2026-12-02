@@ -1,0 +1,236 @@
+{
+ "2026/cp704": [
+  {
+   "bytes": 97346,
+   "file": "cp704_1.jpg",
+   "format": "jpeg",
+   "height": 876,
+   "sha256": "291e090bb1c9e575b3f9cade671506cbcfa54be9b6d9e625ea37280fdcbc0fcc",
+   "source": "https://img.runcity.org/storage/5/82/922b9d8b259d7fd95046f8856d567825.jpg",
+   "source_bytes": 154340,
+   "source_sha256": "988c0e6a83657ca85e727b44710772da769b712560919160c62d2a1ce6902350",
+   "width": 1342
+  }
+ ],
+ "2026/cp706": [
+  {
+   "bytes": 54697,
+   "file": "cp706_1.jpg",
+   "format": "jpeg",
+   "height": 608,
+   "sha256": "3936dce207c58ea61a3f940d5a3f1bf4978571c23f47f3e40408209fb65eb45c",
+   "source": "https://img.runcity.org/storage/c/05/e3bc02b1b462b985066c4ac69d76905c.jpeg",
+   "source_bytes": 47146,
+   "source_sha256": "03352d550198ad362800932362a4c0077743b8af7a21a25f9b45357687cd96a0",
+   "width": 1080
+  }
+ ],
+ "2026/cp709": [
+  {
+   "bytes": 57164,
+   "file": "cp709_1.jpg",
+   "format": "jpeg",
+   "height": 716,
+   "sha256": "64e18a0b58365e9b2e294b2ab86c2987502774110e2a57fcd5c70a196ba57364",
+   "source": "https://img.runcity.org/storage/b/ca/bf7dd7a1123d7c76f3f6279fd90d6cab.jpg",
+   "source_bytes": 66986,
+   "source_sha256": "f4577f755c73f014972e05819ed372e9b010bda97a758da38476f19c7212ae89",
+   "width": 500
+  }
+ ],
+ "2026/cp713": [
+  {
+   "bytes": 17379,
+   "file": "cp713_1.jpg",
+   "format": "jpeg",
+   "height": 312,
+   "sha256": "7c57d25453d429ea49b0950acd015a0a77824380991eca29aa6fe8065677d93c",
+   "source": "https://img.runcity.org/storage/4/62/1ba43197cdde41cc94837534dd3fd624.JPG",
+   "source_bytes": 28709,
+   "source_sha256": "e8613254d0515d5ecbff36df7ff5d7bb1cb13f7327d3ebee482e877ac9198de8",
+   "width": 344
+  }
+ ],
+ "2026/cp714": [
+  {
+   "bytes": 51165,
+   "file": "cp714_1.jpg",
+   "format": "jpeg",
+   "height": 457,
+   "sha256": "837ce5b5a09086247fc226ce251fe7522ab6e0a0e2f06437f0768c2340285bd2",
+   "source": "https://img.runcity.org/storage/8/1f/60e7959dd5b62175f1c7192d3ab4f1f8.jpg",
+   "source_bytes": 48036,
+   "source_sha256": "5eee488bd06988f5a5ad55e6ada2798d213744c9dc0aa787b8f2270d0cf4a8f1",
+   "width": 697
+  }
+ ],
+ "2026/cp715": [
+  {
+   "bytes": 107939,
+   "file": "cp715_1.jpg",
+   "format": "jpeg",
+   "height": 407,
+   "sha256": "c845b9b85bf534f4a2ae7c41e2f6a522300dbb0da5222b64352f9981864ccb88",
+   "source": "https://img.runcity.org/storage/6/b1/c97626dfa2d0669fb3e7294f92f29b16.jpg",
+   "source_bytes": 162661,
+   "source_sha256": "76d8f48476699c6506fddd7d2084138d9296eba7c03fb9bcc7d15890fce8cea3",
+   "width": 977
+  }
+ ],
+ "2026/cp716": [
+  {
+   "bytes": 14033,
+   "file": "cp716_1.jpg",
+   "format": "jpeg",
+   "height": 458,
+   "sha256": "a6f59528a251a8fade0c95496fb0a155ba6ce783cd8142917bb4036180eecd0f",
+   "source": "https://img.runcity.org/storage/2/c3/04dd2211b34a65e170d0dc31c3b69c32.jpg",
+   "source_bytes": 21476,
+   "source_sha256": "3cd498e0c622c7df93a56f5b4f0f65da7d77689d2e2e2241f168b4c45e1c0bac",
+   "width": 458
+  }
+ ],
+ "2026/cp717": [
+  {
+   "bytes": 29849,
+   "file": "cp717_1.jpg",
+   "format": "jpeg",
+   "height": 720,
+   "sha256": "2ed62822b7dd0d34151b6349195b3dd259b1c624b9277442b30a19118ddc3ecb",
+   "source": "https://img.runcity.org/storage/9/7b/a8f447f30839c00d34150c5e71b627b9.jpg",
+   "source_bytes": 49095,
+   "source_sha256": "65206a03b77041e80bf495fab16606b64ef447db817d17ba12c3af20d1bfd5e9",
+   "width": 831
+  }
+ ],
+ "2026/cp719": [
+  {
+   "bytes": 60422,
+   "file": "cp719_1.jpg",
+   "format": "jpeg",
+   "height": 393,
+   "sha256": "4a8b95e2e1e1d094eae3da9fe0b7167dab5e00b11f71201d1daf1b7072751f50",
+   "source": "https://img.runcity.org/storage/c/88/5967d879e7a47475177b71d04229888c.jpg",
+   "source_bytes": 92985,
+   "source_sha256": "6290787fd1c2f7625730bc8256379481c2969434e2b1b16a106d7dcc41255b4e",
+   "width": 1208
+  }
+ ],
+ "2026/cp727": [
+  {
+   "bytes": 107939,
+   "file": "cp727_1.jpg",
+   "format": "jpeg",
+   "height": 407,
+   "sha256": "c845b9b85bf534f4a2ae7c41e2f6a522300dbb0da5222b64352f9981864ccb88",
+   "source": "https://img.runcity.org/storage/6/b1/c97626dfa2d0669fb3e7294f92f29b16.jpg",
+   "source_bytes": 162661,
+   "source_sha256": "76d8f48476699c6506fddd7d2084138d9296eba7c03fb9bcc7d15890fce8cea3",
+   "width": 977
+  }
+ ],
+ "2026/cp730": [
+  {
+   "bytes": 4358,
+   "file": "cp730_1.jpg",
+   "format": "jpeg",
+   "height": 153,
+   "sha256": "69de567f2d523938448a47be825cc421d17694ebaba648cb556fde01e18f342b",
+   "source": "https://img.runcity.org/storage/6/0c/f74cf3468503c8dd06f78d7a1e7c30c6.JPG",
+   "source_bytes": 6113,
+   "source_sha256": "96d499c497459d0f14c809b431ea558b7642a689bf09f0ff158538f4a362187a",
+   "width": 253
+  }
+ ],
+ "2026/cp733": [
+  {
+   "bytes": 123613,
+   "file": "cp733_1.jpg",
+   "format": "jpeg",
+   "height": 776,
+   "sha256": "e81e678cebb8947d9c3a199b743240457b22668e12e69acc2c8d8f35c9c83f81",
+   "source": "https://img.runcity.org/storage/c/4d/2b99674e489449acd9b59442a3a914dc.jpg",
+   "source_bytes": 202661,
+   "source_sha256": "8a70248cac7fc2523361949401395f9f00641f017ab05142666f9681a74a6819",
+   "width": 489
+  }
+ ],
+ "2026/cp735": [
+  {
+   "bytes": 225925,
+   "file": "cp735_1.jpg",
+   "format": "jpeg",
+   "height": 731,
+   "sha256": "a98159626a926670335bd932562fab906266ac57e58326e667d50b9fd814bd6c",
+   "source": "https://img.runcity.org/storage/b/31/1149d7fb3eae83d1b50847920e97531b.jpg",
+   "source_bytes": 347984,
+   "source_sha256": "513bd035d48f8d267c3868965656ee48f388bcc247c38249cf0fc9086a34b704",
+   "width": 1280
+  }
+ ],
+ "2026/cp736": [
+  {
+   "bytes": 12478,
+   "file": "cp736_1.jpg",
+   "format": "jpeg",
+   "height": 275,
+   "sha256": "3dcfd1764ca0ca201d5202b9a7a4b7087ce9e824700a8124b9491bd720336afc",
+   "source": "https://img.runcity.org/storage/7/8b/91d8a19dca1e38a243dbfa1d7a9f98b7.jpg",
+   "source_bytes": 18590,
+   "source_sha256": "fe11297b9edee08062d61c44e2cacc49382bb2196d36eb0c387a1d54c0217c26",
+   "width": 561
+  }
+ ],
+ "2026/cp737": [
+  {
+   "bytes": 16627,
+   "file": "cp737_1.jpg",
+   "format": "jpeg",
+   "height": 201,
+   "sha256": "46add9b64400d8b3a44047d3dcf8a4ef6d5fea9ad6666158dbeef63bd66c0fe2",
+   "source": "https://img.runcity.org/storage/3/7e/18fe0ab67b1b1567e381d63803b897e3.jpeg",
+   "source_bytes": 17918,
+   "source_sha256": "bbfd3c02210cf1633da12b7a17279301a0616470d5652fcb9f3629a60d8d38ae",
+   "width": 749
+  }
+ ],
+ "2026/cp739": [
+  {
+   "bytes": 561974,
+   "file": "cp739_1.png",
+   "format": "png",
+   "height": 263,
+   "sha256": "c50d99f60c44ba318b73091594c47296494572400df7d24db3431311337b64c6",
+   "source": "https://img.runcity.org/storage/b/ee/dd4423913f1eafaadea70dec1a291eeb.png",
+   "source_bytes": 771264,
+   "source_sha256": "c275b6f1f9118c57d85616531f6b02054a88f84e5cb3b98a7db1c6df7100ef7e",
+   "width": 1049
+  }
+ ],
+ "2026/cp741": [
+  {
+   "bytes": 98982,
+   "file": "cp741_1.jpg",
+   "format": "jpeg",
+   "height": 640,
+   "sha256": "0facf12c19a51b629b919f294743fea7af90550642f40f29b2b1c0bc7c44453f",
+   "source": "https://img.runcity.org/storage/1/fc/f50d7f834490f4e1fc1844b843d5bfc1.jpg",
+   "source_bytes": 142507,
+   "source_sha256": "d12a4aa8f3420a1952c862966eb5e8fef58845f316bb65b1354516b1a5c793ae",
+   "width": 640
+  }
+ ],
+ "2026/cp743": [
+  {
+   "bytes": 25326,
+   "file": "cp743_1.jpg",
+   "format": "jpeg",
+   "height": 557,
+   "sha256": "bb0c954a40c64ca023a4ddff90c1070812b9e2450924fda36f657e2925a9388f",
+   "source": "https://img.runcity.org/storage/f/44/64cb27e2672de57eca0bc92ec0ff244f.JPG",
+   "source_bytes": 23916,
+   "source_sha256": "6695ef31a963dbff390f6cdb507842024db6033a1c3c23d94b7f4c4725b81231",
+   "width": 571
+  }
+ ]
+}
