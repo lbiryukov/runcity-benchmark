@@ -1,0 +1,3250 @@
+{
+ "bronevik-pro": [
+  {
+   "team": "P601",
+   "place": 1,
+   "taken": 33,
+   "members": 4,
+   "missed": [],
+   "missed_bonus": [
+    "716",
+    "760"
+   ]
+  },
+  {
+   "team": "P600",
+   "place": 2,
+   "taken": 33,
+   "members": 4,
+   "missed": [],
+   "missed_bonus": []
+  },
+  {
+   "team": "P648",
+   "place": 3,
+   "taken": 33,
+   "members": 3,
+   "missed": [],
+   "missed_bonus": []
+  },
+  {
+   "team": "P603",
+   "place": 4,
+   "taken": 33,
+   "members": 4,
+   "missed": [],
+   "missed_bonus": []
+  },
+  {
+   "team": "P607",
+   "place": 5,
+   "taken": 33,
+   "members": 4,
+   "missed": [],
+   "missed_bonus": [
+    "716"
+   ]
+  },
+  {
+   "team": "P610",
+   "place": 6,
+   "taken": 33,
+   "members": 4,
+   "missed": [],
+   "missed_bonus": [
+    "732",
+    "760"
+   ]
+  },
+  {
+   "team": "P602",
+   "place": 7,
+   "taken": 33,
+   "members": 3,
+   "missed": [],
+   "missed_bonus": [
+    "716",
+    "732",
+    "760"
+   ]
+  },
+  {
+   "team": "P637",
+   "place": 8,
+   "taken": 33,
+   "members": 4,
+   "missed": [],
+   "missed_bonus": [
+    "716",
+    "732",
+    "745",
+    "760"
+   ]
+  },
+  {
+   "team": "P629",
+   "place": 9,
+   "taken": 33,
+   "members": 4,
+   "missed": [],
+   "missed_bonus": [
+    "716",
+    "732",
+    "760"
+   ]
+  },
+  {
+   "team": "P621",
+   "place": 10,
+   "taken": 32,
+   "members": 2,
+   "missed": [
+    "722"
+   ],
+   "missed_bonus": []
+  },
+  {
+   "team": "P662",
+   "place": 11,
+   "taken": 32,
+   "members": 4,
+   "missed": [
+    "754"
+   ],
+   "missed_bonus": [
+    "716",
+    "760"
+   ]
+  },
+  {
+   "team": "P619",
+   "place": 12,
+   "taken": 32,
+   "members": 4,
+   "missed": [
+    "726"
+   ],
+   "missed_bonus": [
+    "716",
+    "760"
+   ]
+  },
+  {
+   "team": "P617",
+   "place": 13,
+   "taken": 32,
+   "members": 4,
+   "missed": [
+    "754"
+   ],
+   "missed_bonus": [
+    "745",
+    "760"
+   ]
+  },
+  {
+   "team": "P625",
+   "place": 14,
+   "taken": 32,
+   "members": 2,
+   "missed": [
+    "723"
+   ],
+   "missed_bonus": [
+    "716",
+    "732",
+    "760"
+   ]
+  },
+  {
+   "team": "P609",
+   "place": 15,
+   "taken": 32,
+   "members": 4,
+   "missed": [
+    "765"
+   ],
+   "missed_bonus": [
+    "716",
+    "745",
+    "760"
+   ]
+  },
+  {
+   "team": "P606",
+   "place": 16,
+   "taken": 32,
+   "members": 3,
+   "missed": [
+    "762"
+   ],
+   "missed_bonus": [
+    "716",
+    "732",
+    "745"
+   ]
+  },
+  {
+   "team": "P618",
+   "place": 17,
+   "taken": 32,
+   "members": 3,
+   "missed": [
+    "734"
+   ],
+   "missed_bonus": [
+    "716",
+    "745",
+    "760"
+   ]
+  },
+  {
+   "team": "P611",
+   "place": 18,
+   "taken": 31,
+   "members": 4,
+   "missed": [
+    "722",
+    "734"
+   ],
+   "missed_bonus": [
+    "716",
+    "732",
+    "745",
+    "760"
+   ]
+  },
+  {
+   "team": "P614",
+   "place": 19,
+   "taken": 30,
+   "members": 2,
+   "missed": [
+    "722",
+    "744",
+    "762"
+   ],
+   "missed_bonus": [
+    "760"
+   ]
+  },
+  {
+   "team": "P633",
+   "place": 20,
+   "taken": 30,
+   "members": 4,
+   "missed": [
+    "722",
+    "727",
+    "734"
+   ],
+   "missed_bonus": [
+    "716",
+    "732",
+    "745",
+    "760"
+   ]
+  },
+  {
+   "team": "P626",
+   "place": 21,
+   "taken": 30,
+   "members": 4,
+   "missed": [
+    "711",
+    "723",
+    "734"
+   ],
+   "missed_bonus": [
+    "716",
+    "732",
+    "745",
+    "760"
+   ]
+  },
+  {
+   "team": "P608",
+   "place": 22,
+   "taken": 30,
+   "members": 4,
+   "missed": [
+    "722",
+    "734",
+    "756"
+   ],
+   "missed_bonus": [
+    "716",
+    "732",
+    "745",
+    "760"
+   ]
+  },
+  {
+   "team": "P628",
+   "place": 23,
+   "taken": 28,
+   "members": 3,
+   "missed": [
+    "722",
+    "723",
+    "727",
+    "742",
+    "759"
+   ],
+   "missed_bonus": [
+    "716",
+    "745",
+    "760"
+   ]
+  },
+  {
+   "team": "P623",
+   "place": 24,
+   "taken": 28,
+   "members": 4,
+   "missed": [
+    "703",
+    "723",
+    "726",
+    "727",
+    "767"
+   ],
+   "missed_bonus": [
+    "716",
+    "732",
+    "745",
+    "760"
+   ]
+  },
+  {
+   "team": "P627",
+   "place": 25,
+   "taken": 27,
+   "members": 4,
+   "missed": [
+    "723",
+    "733",
+    "734",
+    "744",
+    "750",
+    "756"
+   ],
+   "missed_bonus": [
+    "716",
+    "732",
+    "760"
+   ]
+  },
+  {
+   "team": "P660",
+   "place": 26,
+   "taken": 26,
+   "members": 4,
+   "missed": [
+    "726",
+    "727",
+    "734",
+    "742",
+    "750",
+    "756",
+    "767"
+   ],
+   "missed_bonus": [
+    "716",
+    "732",
+    "745",
+    "760"
+   ]
+  },
+  {
+   "team": "P632",
+   "place": 27,
+   "taken": 26,
+   "members": 3,
+   "missed": [
+    "722",
+    "723",
+    "730",
+    "733",
+    "742",
+    "756",
+    "772"
+   ],
+   "missed_bonus": [
+    "716",
+    "732",
+    "760"
+   ]
+  },
+  {
+   "team": "P622",
+   "place": 28,
+   "taken": 26,
+   "members": 2,
+   "missed": [
+    "722",
+    "726",
+    "727",
+    "736",
+    "741",
+    "744",
+    "759"
+   ],
+   "missed_bonus": [
+    "716",
+    "732",
+    "745",
+    "760"
+   ]
+  },
+  {
+   "team": "P647",
+   "place": 29,
+   "taken": 25,
+   "members": 3,
+   "missed": [
+    "717",
+    "722",
+    "733",
+    "734",
+    "736",
+    "750",
+    "756",
+    "762"
+   ],
+   "missed_bonus": [
+    "716",
+    "732",
+    "760"
+   ]
+  },
+  {
+   "team": "P631",
+   "place": 30,
+   "taken": 25,
+   "members": 3,
+   "missed": [
+    "701",
+    "722",
+    "723",
+    "726",
+    "733",
+    "742",
+    "754",
+    "756"
+   ],
+   "missed_bonus": [
+    "716",
+    "732",
+    "745",
+    "760"
+   ]
+  },
+  {
+   "team": "P646",
+   "place": 31,
+   "taken": 23,
+   "members": 3,
+   "missed": [
+    "703",
+    "722",
+    "723",
+    "730",
+    "733",
+    "734",
+    "738",
+    "740",
+    "742",
+    "756"
+   ],
+   "missed_bonus": [
+    "716",
+    "732",
+    "745",
+    "760"
+   ]
+  },
+  {
+   "team": "P612",
+   "place": 32,
+   "taken": 21,
+   "members": 4,
+   "missed": [
+    "723",
+    "726",
+    "730",
+    "733",
+    "734",
+    "742",
+    "744",
+    "750",
+    "752",
+    "756",
+    "762",
+    "770"
+   ],
+   "missed_bonus": [
+    "716",
+    "732",
+    "760"
+   ]
+  },
+  {
+   "team": "P604",
+   "place": 33,
+   "taken": 21,
+   "members": 2,
+   "missed": [
+    "722",
+    "723",
+    "726",
+    "730",
+    "733",
+    "734",
+    "742",
+    "744",
+    "750",
+    "756",
+    "767",
+    "772"
+   ],
+   "missed_bonus": [
+    "716",
+    "732",
+    "745",
+    "760"
+   ]
+  },
+  {
+   "team": "P616",
+   "place": 34,
+   "taken": 20,
+   "members": 4,
+   "missed": [
+    "703",
+    "722",
+    "723",
+    "726",
+    "730",
+    "734",
+    "738",
+    "742",
+    "744",
+    "754",
+    "756",
+    "767",
+    "772"
+   ],
+   "missed_bonus": [
+    "716",
+    "732",
+    "745",
+    "760"
+   ]
+  },
+  {
+   "team": "P624",
+   "place": 35,
+   "taken": 19,
+   "members": 4,
+   "missed": [
+    "717",
+    "722",
+    "723",
+    "726",
+    "730",
+    "733",
+    "734",
+    "742",
+    "744",
+    "750",
+    "756",
+    "762",
+    "767",
+    "771"
+   ],
+   "missed_bonus": [
+    "716",
+    "760"
+   ]
+  },
+  {
+   "team": "P613",
+   "place": 36,
+   "taken": 15,
+   "members": 3,
+   "missed": [
+    "701",
+    "703",
+    "711",
+    "722",
+    "723",
+    "726",
+    "733",
+    "734",
+    "738",
+    "741",
+    "742",
+    "744",
+    "750",
+    "752",
+    "754",
+    "756",
+    "765",
+    "767"
+   ],
+   "missed_bonus": [
+    "716",
+    "732",
+    "745",
+    "760"
+   ]
+  },
+  {
+   "team": "P634",
+   "place": 37,
+   "taken": 10,
+   "members": 2,
+   "missed": [
+    "701",
+    "703",
+    "711",
+    "717",
+    "722",
+    "723",
+    "730",
+    "733",
+    "734",
+    "736",
+    "738",
+    "740",
+    "742",
+    "744",
+    "750",
+    "752",
+    "754",
+    "756",
+    "762",
+    "765",
+    "767",
+    "771",
+    "772"
+   ],
+   "missed_bonus": [
+    "716",
+    "732",
+    "760"
+   ]
+  },
+  {
+   "team": "P630",
+   "place": 38,
+   "taken": 6,
+   "members": 4,
+   "missed": [
+    "703",
+    "711",
+    "717",
+    "722",
+    "723",
+    "726",
+    "727",
+    "728",
+    "730",
+    "733",
+    "734",
+    "736",
+    "738",
+    "741",
+    "742",
+    "744",
+    "752",
+    "754",
+    "756",
+    "757",
+    "759",
+    "762",
+    "763",
+    "766",
+    "767",
+    "771",
+    "772"
+   ],
+   "missed_bonus": [
+    "716",
+    "732",
+    "745",
+    "760"
+   ]
+  }
+ ],
+ "lion-extra": [
+  {
+   "team": "X400",
+   "place": 1,
+   "taken": 30,
+   "members": 2,
+   "missed": [],
+   "missed_bonus": []
+  },
+  {
+   "team": "X401",
+   "place": 1,
+   "taken": 30,
+   "members": 3,
+   "missed": [],
+   "missed_bonus": []
+  },
+  {
+   "team": "X403",
+   "place": 1,
+   "taken": 30,
+   "members": 2,
+   "missed": [],
+   "missed_bonus": []
+  },
+  {
+   "team": "X404",
+   "place": 1,
+   "taken": 30,
+   "members": 1,
+   "missed": [],
+   "missed_bonus": []
+  },
+  {
+   "team": "X406",
+   "place": 1,
+   "taken": 30,
+   "members": 4,
+   "missed": [],
+   "missed_bonus": []
+  },
+  {
+   "team": "X409",
+   "place": 1,
+   "taken": 30,
+   "members": 4,
+   "missed": [],
+   "missed_bonus": []
+  },
+  {
+   "team": "X411",
+   "place": 1,
+   "taken": 30,
+   "members": 2,
+   "missed": [],
+   "missed_bonus": []
+  },
+  {
+   "team": "X412",
+   "place": 1,
+   "taken": 30,
+   "members": 4,
+   "missed": [],
+   "missed_bonus": []
+  },
+  {
+   "team": "X414",
+   "place": 1,
+   "taken": 30,
+   "members": 4,
+   "missed": [],
+   "missed_bonus": []
+  },
+  {
+   "team": "X417",
+   "place": 1,
+   "taken": 30,
+   "members": 2,
+   "missed": [],
+   "missed_bonus": []
+  },
+  {
+   "team": "X420",
+   "place": 1,
+   "taken": 30,
+   "members": 2,
+   "missed": [],
+   "missed_bonus": []
+  },
+  {
+   "team": "X421",
+   "place": 1,
+   "taken": 30,
+   "members": 4,
+   "missed": [],
+   "missed_bonus": []
+  },
+  {
+   "team": "X422",
+   "place": 1,
+   "taken": 30,
+   "members": 2,
+   "missed": [],
+   "missed_bonus": []
+  },
+  {
+   "team": "X427",
+   "place": 1,
+   "taken": 30,
+   "members": 4,
+   "missed": [],
+   "missed_bonus": []
+  },
+  {
+   "team": "X430",
+   "place": 1,
+   "taken": 30,
+   "members": 2,
+   "missed": [],
+   "missed_bonus": []
+  },
+  {
+   "team": "X435",
+   "place": 1,
+   "taken": 30,
+   "members": 4,
+   "missed": [],
+   "missed_bonus": []
+  },
+  {
+   "team": "X436",
+   "place": 1,
+   "taken": 30,
+   "members": 4,
+   "missed": [],
+   "missed_bonus": []
+  },
+  {
+   "team": "X438",
+   "place": 1,
+   "taken": 30,
+   "members": 2,
+   "missed": [],
+   "missed_bonus": []
+  },
+  {
+   "team": "X439",
+   "place": 1,
+   "taken": 30,
+   "members": 2,
+   "missed": [],
+   "missed_bonus": []
+  },
+  {
+   "team": "X440",
+   "place": 1,
+   "taken": 30,
+   "members": 4,
+   "missed": [],
+   "missed_bonus": []
+  },
+  {
+   "team": "X443",
+   "place": 1,
+   "taken": 30,
+   "members": 4,
+   "missed": [],
+   "missed_bonus": []
+  },
+  {
+   "team": "X448",
+   "place": 1,
+   "taken": 30,
+   "members": 2,
+   "missed": [],
+   "missed_bonus": []
+  },
+  {
+   "team": "X453",
+   "place": 1,
+   "taken": 30,
+   "members": 4,
+   "missed": [],
+   "missed_bonus": []
+  },
+  {
+   "team": "X454",
+   "place": 1,
+   "taken": 30,
+   "members": 4,
+   "missed": [],
+   "missed_bonus": []
+  },
+  {
+   "team": "X463",
+   "place": 1,
+   "taken": 30,
+   "members": 4,
+   "missed": [],
+   "missed_bonus": []
+  },
+  {
+   "team": "X481",
+   "place": 1,
+   "taken": 30,
+   "members": 4,
+   "missed": [],
+   "missed_bonus": []
+  },
+  {
+   "team": "X489",
+   "place": 1,
+   "taken": 30,
+   "members": 4,
+   "missed": [],
+   "missed_bonus": []
+  },
+  {
+   "team": "X492",
+   "place": 1,
+   "taken": 30,
+   "members": 3,
+   "missed": [],
+   "missed_bonus": []
+  },
+  {
+   "team": "X4102",
+   "place": 1,
+   "taken": 30,
+   "members": 3,
+   "missed": [],
+   "missed_bonus": []
+  },
+  {
+   "team": "X4104",
+   "place": 1,
+   "taken": 30,
+   "members": 2,
+   "missed": [],
+   "missed_bonus": []
+  },
+  {
+   "team": "X4110",
+   "place": 1,
+   "taken": 30,
+   "members": 3,
+   "missed": [],
+   "missed_bonus": []
+  },
+  {
+   "team": "X4120",
+   "place": 1,
+   "taken": 30,
+   "members": 1,
+   "missed": [],
+   "missed_bonus": []
+  },
+  {
+   "team": "X4126",
+   "place": 1,
+   "taken": 30,
+   "members": 3,
+   "missed": [],
+   "missed_bonus": []
+  },
+  {
+   "team": "X4127",
+   "place": 1,
+   "taken": 30,
+   "members": 3,
+   "missed": [],
+   "missed_bonus": []
+  },
+  {
+   "team": "X4128",
+   "place": 1,
+   "taken": 30,
+   "members": 1,
+   "missed": [],
+   "missed_bonus": []
+  },
+  {
+   "team": "X407",
+   "place": 36,
+   "taken": 29,
+   "members": 1,
+   "missed": [
+    "733"
+   ],
+   "missed_bonus": []
+  },
+  {
+   "team": "X423",
+   "place": 36,
+   "taken": 29,
+   "members": 2,
+   "missed": [
+    "732"
+   ],
+   "missed_bonus": []
+  },
+  {
+   "team": "X428",
+   "place": 36,
+   "taken": 29,
+   "members": 3,
+   "missed": [
+    "725"
+   ],
+   "missed_bonus": []
+  },
+  {
+   "team": "X441",
+   "place": 36,
+   "taken": 29,
+   "members": 2,
+   "missed": [
+    "723"
+   ],
+   "missed_bonus": []
+  },
+  {
+   "team": "X445",
+   "place": 36,
+   "taken": 29,
+   "members": 4,
+   "missed": [
+    "730"
+   ],
+   "missed_bonus": []
+  },
+  {
+   "team": "X446",
+   "place": 36,
+   "taken": 29,
+   "members": 3,
+   "missed": [
+    "749"
+   ],
+   "missed_bonus": []
+  },
+  {
+   "team": "X449",
+   "place": 36,
+   "taken": 29,
+   "members": 3,
+   "missed": [
+    "721"
+   ],
+   "missed_bonus": []
+  },
+  {
+   "team": "X456",
+   "place": 36,
+   "taken": 29,
+   "members": 3,
+   "missed": [
+    "725"
+   ],
+   "missed_bonus": []
+  },
+  {
+   "team": "X467",
+   "place": 36,
+   "taken": 29,
+   "members": 2,
+   "missed": [
+    "723"
+   ],
+   "missed_bonus": []
+  },
+  {
+   "team": "X473",
+   "place": 36,
+   "taken": 29,
+   "members": 2,
+   "missed": [
+    "733"
+   ],
+   "missed_bonus": []
+  },
+  {
+   "team": "X474",
+   "place": 36,
+   "taken": 29,
+   "members": 2,
+   "missed": [
+    "733"
+   ],
+   "missed_bonus": []
+  },
+  {
+   "team": "X478",
+   "place": 36,
+   "taken": 29,
+   "members": 3,
+   "missed": [
+    "708"
+   ],
+   "missed_bonus": []
+  },
+  {
+   "team": "X479",
+   "place": 36,
+   "taken": 29,
+   "members": 4,
+   "missed": [
+    "723"
+   ],
+   "missed_bonus": []
+  },
+  {
+   "team": "X483",
+   "place": 36,
+   "taken": 29,
+   "members": 4,
+   "missed": [
+    "708"
+   ],
+   "missed_bonus": []
+  },
+  {
+   "team": "X494",
+   "place": 36,
+   "taken": 29,
+   "members": 3,
+   "missed": [
+    "731"
+   ],
+   "missed_bonus": []
+  },
+  {
+   "team": "X497",
+   "place": 36,
+   "taken": 29,
+   "members": 3,
+   "missed": [
+    "704"
+   ],
+   "missed_bonus": []
+  },
+  {
+   "team": "X413",
+   "place": 52,
+   "taken": 28,
+   "members": 4,
+   "missed": [
+    "718",
+    "723"
+   ],
+   "missed_bonus": []
+  },
+  {
+   "team": "X424",
+   "place": 52,
+   "taken": 28,
+   "members": 3,
+   "missed": [
+    "721",
+    "749"
+   ],
+   "missed_bonus": []
+  },
+  {
+   "team": "X460",
+   "place": 52,
+   "taken": 28,
+   "members": 4,
+   "missed": [
+    "725",
+    "742"
+   ],
+   "missed_bonus": []
+  },
+  {
+   "team": "X464",
+   "place": 52,
+   "taken": 28,
+   "members": 4,
+   "missed": [
+    "706",
+    "745"
+   ],
+   "missed_bonus": []
+  },
+  {
+   "team": "X488",
+   "place": 52,
+   "taken": 28,
+   "members": 3,
+   "missed": [
+    "745",
+    "772"
+   ],
+   "missed_bonus": []
+  },
+  {
+   "team": "X4111",
+   "place": 52,
+   "taken": 28,
+   "members": 2,
+   "missed": [
+    "704",
+    "723"
+   ],
+   "missed_bonus": []
+  },
+  {
+   "team": "X431",
+   "place": 58,
+   "taken": 27,
+   "members": 2,
+   "missed": [
+    "731",
+    "732",
+    "733"
+   ],
+   "missed_bonus": []
+  },
+  {
+   "team": "X461",
+   "place": 58,
+   "taken": 27,
+   "members": 4,
+   "missed": [
+    "721",
+    "732",
+    "768"
+   ],
+   "missed_bonus": []
+  },
+  {
+   "team": "X469",
+   "place": 58,
+   "taken": 27,
+   "members": 1,
+   "missed": [
+    "718",
+    "731",
+    "750"
+   ],
+   "missed_bonus": []
+  },
+  {
+   "team": "X470",
+   "place": 58,
+   "taken": 27,
+   "members": 2,
+   "missed": [
+    "706",
+    "713",
+    "718"
+   ],
+   "missed_bonus": []
+  },
+  {
+   "team": "X476",
+   "place": 58,
+   "taken": 27,
+   "members": 2,
+   "missed": [
+    "718",
+    "723",
+    "742"
+   ],
+   "missed_bonus": []
+  },
+  {
+   "team": "X480",
+   "place": 58,
+   "taken": 27,
+   "members": 3,
+   "missed": [
+    "718",
+    "732",
+    "733"
+   ],
+   "missed_bonus": []
+  },
+  {
+   "team": "X4129",
+   "place": 58,
+   "taken": 27,
+   "members": 3,
+   "missed": [
+    "725",
+    "731",
+    "732"
+   ],
+   "missed_bonus": []
+  },
+  {
+   "team": "X416",
+   "place": 65,
+   "taken": 26,
+   "members": 2,
+   "missed": [
+    "723",
+    "725",
+    "732",
+    "744"
+   ],
+   "missed_bonus": []
+  },
+  {
+   "team": "X426",
+   "place": 65,
+   "taken": 26,
+   "members": 3,
+   "missed": [
+    "718",
+    "732",
+    "733",
+    "742"
+   ],
+   "missed_bonus": []
+  },
+  {
+   "team": "X437",
+   "place": 65,
+   "taken": 26,
+   "members": 2,
+   "missed": [
+    "718",
+    "732",
+    "742",
+    "745"
+   ],
+   "missed_bonus": []
+  },
+  {
+   "team": "X462",
+   "place": 65,
+   "taken": 26,
+   "members": 2,
+   "missed": [
+    "721",
+    "725",
+    "731",
+    "732"
+   ],
+   "missed_bonus": []
+  },
+  {
+   "team": "X477",
+   "place": 65,
+   "taken": 26,
+   "members": 4,
+   "missed": [
+    "713",
+    "733",
+    "769",
+    "771"
+   ],
+   "missed_bonus": []
+  },
+  {
+   "team": "X415",
+   "place": 70,
+   "taken": 25,
+   "members": 2,
+   "missed": [
+    "713",
+    "718",
+    "721",
+    "733",
+    "750"
+   ],
+   "missed_bonus": []
+  },
+  {
+   "team": "X418",
+   "place": 70,
+   "taken": 25,
+   "members": 3,
+   "missed": [
+    "718",
+    "725",
+    "731",
+    "732",
+    "745"
+   ],
+   "missed_bonus": []
+  },
+  {
+   "team": "X432",
+   "place": 70,
+   "taken": 25,
+   "members": 2,
+   "missed": [
+    "723",
+    "731",
+    "732",
+    "742",
+    "745"
+   ],
+   "missed_bonus": []
+  },
+  {
+   "team": "X457",
+   "place": 70,
+   "taken": 25,
+   "members": 2,
+   "missed": [
+    "718",
+    "723",
+    "732",
+    "742",
+    "745"
+   ],
+   "missed_bonus": []
+  },
+  {
+   "team": "X433",
+   "place": 74,
+   "taken": 24,
+   "members": 2,
+   "missed": [
+    "718",
+    "725",
+    "730",
+    "731",
+    "732",
+    "749"
+   ],
+   "missed_bonus": []
+  },
+  {
+   "team": "X452",
+   "place": 74,
+   "taken": 24,
+   "members": 2,
+   "missed": [
+    "718",
+    "723",
+    "732",
+    "744",
+    "769",
+    "772"
+   ],
+   "missed_bonus": []
+  },
+  {
+   "team": "X408",
+   "place": 76,
+   "taken": 23,
+   "members": 2,
+   "missed": [
+    "713",
+    "718",
+    "721",
+    "723",
+    "732",
+    "742",
+    "745"
+   ],
+   "missed_bonus": []
+  },
+  {
+   "team": "X4103",
+   "place": 76,
+   "taken": 23,
+   "members": 3,
+   "missed": [
+    "704",
+    "718",
+    "721",
+    "723",
+    "725",
+    "731",
+    "732"
+   ],
+   "missed_bonus": []
+  },
+  {
+   "team": "X458",
+   "place": 78,
+   "taken": 22,
+   "members": 4,
+   "missed": [
+    "704",
+    "713",
+    "718",
+    "723",
+    "725",
+    "731",
+    "733",
+    "745"
+   ],
+   "missed_bonus": []
+  },
+  {
+   "team": "X4119",
+   "place": 78,
+   "taken": 22,
+   "members": 3,
+   "missed": [
+    "704",
+    "707",
+    "708",
+    "715",
+    "718",
+    "723",
+    "724",
+    "731"
+   ],
+   "missed_bonus": []
+  },
+  {
+   "team": "X4123",
+   "place": 78,
+   "taken": 22,
+   "members": 4,
+   "missed": [
+    "713",
+    "718",
+    "723",
+    "731",
+    "732",
+    "733",
+    "745",
+    "750"
+   ],
+   "missed_bonus": []
+  },
+  {
+   "team": "X405",
+   "place": 81,
+   "taken": 21,
+   "members": 4,
+   "missed": [
+    "718",
+    "723",
+    "730",
+    "731",
+    "732",
+    "742",
+    "743",
+    "745",
+    "772"
+   ],
+   "missed_bonus": []
+  },
+  {
+   "team": "X451",
+   "place": 81,
+   "taken": 21,
+   "members": 2,
+   "missed": [
+    "708",
+    "721",
+    "723",
+    "725",
+    "730",
+    "732",
+    "733",
+    "769",
+    "772"
+   ],
+   "missed_bonus": []
+  },
+  {
+   "team": "X486",
+   "place": 81,
+   "taken": 21,
+   "members": 2,
+   "missed": [
+    "713",
+    "718",
+    "725",
+    "731",
+    "732",
+    "733",
+    "750",
+    "769",
+    "771"
+   ],
+   "missed_bonus": []
+  },
+  {
+   "team": "X466",
+   "place": 84,
+   "taken": 20,
+   "members": 2,
+   "missed": [
+    "715",
+    "718",
+    "721",
+    "723",
+    "731",
+    "732",
+    "742",
+    "745",
+    "749",
+    "768"
+   ],
+   "missed_bonus": []
+  },
+  {
+   "team": "X4105",
+   "place": 84,
+   "taken": 20,
+   "members": 2,
+   "missed": [
+    "704",
+    "708",
+    "713",
+    "721",
+    "732",
+    "733",
+    "742",
+    "750",
+    "769",
+    "772"
+   ],
+   "missed_bonus": []
+  },
+  {
+   "team": "X4118",
+   "place": 84,
+   "taken": 20,
+   "members": 4,
+   "missed": [
+    "713",
+    "718",
+    "723",
+    "725",
+    "730",
+    "731",
+    "732",
+    "733",
+    "742",
+    "750"
+   ],
+   "missed_bonus": []
+  },
+  {
+   "team": "X434",
+   "place": 87,
+   "taken": 19,
+   "members": 2,
+   "missed": [
+    "713",
+    "718",
+    "721",
+    "725",
+    "730",
+    "731",
+    "732",
+    "733",
+    "750",
+    "769",
+    "772"
+   ],
+   "missed_bonus": []
+  },
+  {
+   "team": "X491",
+   "place": 88,
+   "taken": 18,
+   "members": 3,
+   "missed": [
+    "713",
+    "718",
+    "721",
+    "723",
+    "725",
+    "730",
+    "731",
+    "732",
+    "733",
+    "742",
+    "743",
+    "744"
+   ],
+   "missed_bonus": []
+  },
+  {
+   "team": "X4124",
+   "place": 89,
+   "taken": 17,
+   "members": 4,
+   "missed": [
+    "708",
+    "713",
+    "718",
+    "725",
+    "730",
+    "731",
+    "732",
+    "733",
+    "740",
+    "749",
+    "750",
+    "769",
+    "771"
+   ],
+   "missed_bonus": []
+  },
+  {
+   "team": "X429",
+   "place": 90,
+   "taken": 16,
+   "members": 1,
+   "missed": [
+    "708",
+    "713",
+    "718",
+    "723",
+    "725",
+    "730",
+    "731",
+    "732",
+    "733",
+    "742",
+    "749",
+    "750",
+    "769",
+    "771"
+   ],
+   "missed_bonus": []
+  },
+  {
+   "team": "X465",
+   "place": 90,
+   "taken": 16,
+   "members": 3,
+   "missed": [
+    "715",
+    "718",
+    "721",
+    "725",
+    "730",
+    "731",
+    "732",
+    "733",
+    "740",
+    "742",
+    "744",
+    "749",
+    "769",
+    "772"
+   ],
+   "missed_bonus": []
+  },
+  {
+   "team": "X4116",
+   "place": 90,
+   "taken": 16,
+   "members": 2,
+   "missed": [
+    "708",
+    "713",
+    "718",
+    "721",
+    "723",
+    "725",
+    "730",
+    "732",
+    "733",
+    "742",
+    "745",
+    "750",
+    "769",
+    "771"
+   ],
+   "missed_bonus": []
+  },
+  {
+   "team": "X4121",
+   "place": 90,
+   "taken": 16,
+   "members": 2,
+   "missed": [
+    "706",
+    "708",
+    "713",
+    "715",
+    "718",
+    "721",
+    "724",
+    "725",
+    "731",
+    "732",
+    "733",
+    "742",
+    "750",
+    "769"
+   ],
+   "missed_bonus": []
+  },
+  {
+   "team": "X4137",
+   "place": 94,
+   "taken": 13,
+   "members": 2,
+   "missed": [
+    "708",
+    "713",
+    "718",
+    "723",
+    "725",
+    "730",
+    "731",
+    "732",
+    "733",
+    "740",
+    "742",
+    "743",
+    "749",
+    "750",
+    "769",
+    "771",
+    "772"
+   ],
+   "missed_bonus": []
+  },
+  {
+   "team": "X4134",
+   "place": 95,
+   "taken": 12,
+   "members": 2,
+   "missed": [
+    "708",
+    "713",
+    "718",
+    "721",
+    "723",
+    "725",
+    "730",
+    "731",
+    "732",
+    "733",
+    "740",
+    "742",
+    "743",
+    "749",
+    "750",
+    "769",
+    "771",
+    "772"
+   ],
+   "missed_bonus": []
+  },
+  {
+   "team": "X4122",
+   "place": 96,
+   "taken": 10,
+   "members": 2,
+   "missed": [
+    "704",
+    "707",
+    "715",
+    "718",
+    "721",
+    "723",
+    "724",
+    "725",
+    "730",
+    "731",
+    "732",
+    "733",
+    "735",
+    "742",
+    "743",
+    "745",
+    "749",
+    "750",
+    "761",
+    "772"
+   ],
+   "missed_bonus": []
+  },
+  {
+   "team": "X472",
+   "place": 97,
+   "taken": 9,
+   "members": 2,
+   "missed": [
+    "702",
+    "708",
+    "713",
+    "718",
+    "723",
+    "724",
+    "725",
+    "730",
+    "731",
+    "732",
+    "733",
+    "740",
+    "742",
+    "743",
+    "744",
+    "745",
+    "749",
+    "750",
+    "769",
+    "771",
+    "772"
+   ],
+   "missed_bonus": []
+  },
+  {
+   "team": "X410",
+   "place": null,
+   "taken": 30,
+   "members": 2,
+   "missed": [],
+   "missed_bonus": []
+  },
+  {
+   "team": "X450",
+   "place": null,
+   "taken": 30,
+   "members": 4,
+   "missed": [],
+   "missed_bonus": []
+  },
+  {
+   "team": "X4113",
+   "place": null,
+   "taken": 25,
+   "members": 4,
+   "missed": [
+    "723",
+    "725",
+    "730",
+    "742",
+    "745"
+   ],
+   "missed_bonus": []
+  },
+  {
+   "team": "X4107",
+   "place": null,
+   "taken": 20,
+   "members": 4,
+   "missed": [
+    "708",
+    "725",
+    "730",
+    "731",
+    "732",
+    "740",
+    "742",
+    "745",
+    "750",
+    "769"
+   ],
+   "missed_bonus": []
+  }
+ ],
+ "sphynx-light": [
+  {
+   "team": "L726",
+   "place": 1,
+   "taken": 20,
+   "members": 4,
+   "missed": [],
+   "missed_bonus": []
+  },
+  {
+   "team": "L703",
+   "place": 2,
+   "taken": 20,
+   "members": 3,
+   "missed": [],
+   "missed_bonus": []
+  },
+  {
+   "team": "L766",
+   "place": 3,
+   "taken": 20,
+   "members": 4,
+   "missed": [],
+   "missed_bonus": []
+  },
+  {
+   "team": "L713",
+   "place": 4,
+   "taken": 20,
+   "members": 3,
+   "missed": [],
+   "missed_bonus": []
+  },
+  {
+   "team": "L709",
+   "place": 5,
+   "taken": 20,
+   "members": 4,
+   "missed": [],
+   "missed_bonus": []
+  },
+  {
+   "team": "L749",
+   "place": 6,
+   "taken": 20,
+   "members": 2,
+   "missed": [],
+   "missed_bonus": []
+  },
+  {
+   "team": "L742",
+   "place": 7,
+   "taken": 20,
+   "members": 4,
+   "missed": [],
+   "missed_bonus": []
+  },
+  {
+   "team": "L769",
+   "place": 8,
+   "taken": 20,
+   "members": 4,
+   "missed": [],
+   "missed_bonus": []
+  },
+  {
+   "team": "L702",
+   "place": 9,
+   "taken": 20,
+   "members": 3,
+   "missed": [],
+   "missed_bonus": []
+  },
+  {
+   "team": "L730",
+   "place": 10,
+   "taken": 20,
+   "members": 4,
+   "missed": [],
+   "missed_bonus": []
+  },
+  {
+   "team": "L736",
+   "place": 11,
+   "taken": 20,
+   "members": 3,
+   "missed": [],
+   "missed_bonus": [
+    "730"
+   ]
+  },
+  {
+   "team": "L723",
+   "place": 12,
+   "taken": 20,
+   "members": 4,
+   "missed": [],
+   "missed_bonus": []
+  },
+  {
+   "team": "L712",
+   "place": 13,
+   "taken": 20,
+   "members": 2,
+   "missed": [],
+   "missed_bonus": []
+  },
+  {
+   "team": "L711",
+   "place": 14,
+   "taken": 20,
+   "members": 3,
+   "missed": [],
+   "missed_bonus": []
+  },
+  {
+   "team": "L772",
+   "place": 15,
+   "taken": 20,
+   "members": 3,
+   "missed": [],
+   "missed_bonus": [
+    "730",
+    "747",
+    "748"
+   ]
+  },
+  {
+   "team": "L767",
+   "place": 16,
+   "taken": 19,
+   "members": 2,
+   "missed": [
+    "764"
+   ],
+   "missed_bonus": [
+    "748"
+   ]
+  },
+  {
+   "team": "L759",
+   "place": 17,
+   "taken": 19,
+   "members": 1,
+   "missed": [
+    "712"
+   ],
+   "missed_bonus": []
+  },
+  {
+   "team": "L727",
+   "place": 18,
+   "taken": 19,
+   "members": 2,
+   "missed": [
+    "721"
+   ],
+   "missed_bonus": [
+    "748"
+   ]
+  },
+  {
+   "team": "L745",
+   "place": 19,
+   "taken": 19,
+   "members": 4,
+   "missed": [
+    "708"
+   ],
+   "missed_bonus": []
+  },
+  {
+   "team": "L752",
+   "place": 20,
+   "taken": 19,
+   "members": 4,
+   "missed": [
+    "767"
+   ],
+   "missed_bonus": []
+  },
+  {
+   "team": "L731",
+   "place": 21,
+   "taken": 19,
+   "members": 3,
+   "missed": [
+    "764"
+   ],
+   "missed_bonus": []
+  },
+  {
+   "team": "L748",
+   "place": 22,
+   "taken": 19,
+   "members": 4,
+   "missed": [
+    "742"
+   ],
+   "missed_bonus": []
+  },
+  {
+   "team": "L716",
+   "place": 23,
+   "taken": 19,
+   "members": 3,
+   "missed": [
+    "708"
+   ],
+   "missed_bonus": []
+  },
+  {
+   "team": "L706",
+   "place": 24,
+   "taken": 19,
+   "members": 4,
+   "missed": [
+    "721"
+   ],
+   "missed_bonus": []
+  },
+  {
+   "team": "L714",
+   "place": 25,
+   "taken": 19,
+   "members": 2,
+   "missed": [
+    "764"
+   ],
+   "missed_bonus": [
+    "748"
+   ]
+  },
+  {
+   "team": "L728",
+   "place": 26,
+   "taken": 19,
+   "members": 4,
+   "missed": [
+    "764"
+   ],
+   "missed_bonus": [
+    "747",
+    "748"
+   ]
+  },
+  {
+   "team": "L773",
+   "place": 27,
+   "taken": 19,
+   "members": 3,
+   "missed": [
+    "713"
+   ],
+   "missed_bonus": [
+    "730",
+    "748"
+   ]
+  },
+  {
+   "team": "L724",
+   "place": 28,
+   "taken": 19,
+   "members": 4,
+   "missed": [
+    "712"
+   ],
+   "missed_bonus": [
+    "748"
+   ]
+  },
+  {
+   "team": "L737",
+   "place": 29,
+   "taken": 19,
+   "members": 2,
+   "missed": [
+    "739"
+   ],
+   "missed_bonus": [
+    "730",
+    "747",
+    "748"
+   ]
+  },
+  {
+   "team": "L732",
+   "place": 30,
+   "taken": 19,
+   "members": 2,
+   "missed": [
+    "712"
+   ],
+   "missed_bonus": [
+    "747",
+    "748"
+   ]
+  },
+  {
+   "team": "L741",
+   "place": 31,
+   "taken": 18,
+   "members": 2,
+   "missed": [
+    "708",
+    "712"
+   ],
+   "missed_bonus": []
+  },
+  {
+   "team": "L722",
+   "place": 32,
+   "taken": 18,
+   "members": 4,
+   "missed": [
+    "721",
+    "764"
+   ],
+   "missed_bonus": []
+  },
+  {
+   "team": "L746",
+   "place": 33,
+   "taken": 18,
+   "members": 4,
+   "missed": [
+    "708",
+    "739"
+   ],
+   "missed_bonus": []
+  },
+  {
+   "team": "L768",
+   "place": 34,
+   "taken": 18,
+   "members": 2,
+   "missed": [
+    "708",
+    "742"
+   ],
+   "missed_bonus": []
+  },
+  {
+   "team": "L762",
+   "place": 35,
+   "taken": 18,
+   "members": 2,
+   "missed": [
+    "742",
+    "753"
+   ],
+   "missed_bonus": []
+  },
+  {
+   "team": "L729",
+   "place": 36,
+   "taken": 18,
+   "members": 3,
+   "missed": [
+    "708",
+    "721"
+   ],
+   "missed_bonus": [
+    "730",
+    "747",
+    "748"
+   ]
+  },
+  {
+   "team": "L717",
+   "place": 37,
+   "taken": 18,
+   "members": 3,
+   "missed": [
+    "713",
+    "721"
+   ],
+   "missed_bonus": [
+    "730",
+    "748"
+   ]
+  },
+  {
+   "team": "L704",
+   "place": 38,
+   "taken": 18,
+   "members": 2,
+   "missed": [
+    "713",
+    "721"
+   ],
+   "missed_bonus": [
+    "730",
+    "748"
+   ]
+  },
+  {
+   "team": "L721",
+   "place": 39,
+   "taken": 17,
+   "members": 1,
+   "missed": [
+    "708",
+    "739",
+    "764"
+   ],
+   "missed_bonus": [
+    "748"
+   ]
+  },
+  {
+   "team": "L708",
+   "place": 40,
+   "taken": 17,
+   "members": 2,
+   "missed": [
+    "706",
+    "708",
+    "721"
+   ],
+   "missed_bonus": [
+    "748"
+   ]
+  },
+  {
+   "team": "L734",
+   "place": 41,
+   "taken": 16,
+   "members": 2,
+   "missed": [
+    "703",
+    "706",
+    "721",
+    "767"
+   ],
+   "missed_bonus": [
+    "730",
+    "748"
+   ]
+  },
+  {
+   "team": "L743",
+   "place": 42,
+   "taken": 16,
+   "members": 2,
+   "missed": [
+    "713",
+    "742",
+    "744",
+    "767"
+   ],
+   "missed_bonus": [
+    "730",
+    "747",
+    "748"
+   ]
+  },
+  {
+   "team": "L775",
+   "place": 43,
+   "taken": 15,
+   "members": 2,
+   "missed": [
+    "721",
+    "739",
+    "742",
+    "743",
+    "744"
+   ],
+   "missed_bonus": [
+    "730",
+    "748"
+   ]
+  },
+  {
+   "team": "L738",
+   "place": 44,
+   "taken": 15,
+   "members": 3,
+   "missed": [
+    "701",
+    "742",
+    "743",
+    "767",
+    "772"
+   ],
+   "missed_bonus": [
+    "730",
+    "748"
+   ]
+  },
+  {
+   "team": "L718",
+   "place": 45,
+   "taken": 14,
+   "members": 2,
+   "missed": [
+    "707",
+    "721",
+    "739",
+    "753",
+    "764",
+    "767"
+   ],
+   "missed_bonus": []
+  },
+  {
+   "team": "L751",
+   "place": 46,
+   "taken": 14,
+   "members": 1,
+   "missed": [
+    "708",
+    "713",
+    "721",
+    "742",
+    "743",
+    "772"
+   ],
+   "missed_bonus": [
+    "730",
+    "747",
+    "748"
+   ]
+  },
+  {
+   "team": "L764",
+   "place": 47,
+   "taken": 8,
+   "members": 2,
+   "missed": [
+    "701",
+    "703",
+    "708",
+    "712",
+    "713",
+    "719",
+    "739",
+    "742",
+    "744",
+    "753",
+    "764",
+    "769"
+   ],
+   "missed_bonus": [
+    "730",
+    "747",
+    "748"
+   ]
+  },
+  {
+   "team": "L733",
+   "place": 48,
+   "taken": 8,
+   "members": 4,
+   "missed": [
+    "499",
+    "708",
+    "713",
+    "721",
+    "739",
+    "742",
+    "743",
+    "753",
+    "764",
+    "767",
+    "769",
+    "772"
+   ],
+   "missed_bonus": [
+    "730",
+    "747",
+    "748"
+   ]
+  },
+  {
+   "team": "L774",
+   "place": 49,
+   "taken": 7,
+   "members": 2,
+   "missed": [
+    "701",
+    "703",
+    "706",
+    "708",
+    "712",
+    "719",
+    "721",
+    "739",
+    "742",
+    "743",
+    "744",
+    "753",
+    "767"
+   ],
+   "missed_bonus": [
+    "730",
+    "748"
+   ]
+  }
+ ],
+ "sphynx-middle": [
+  {
+   "team": "M719",
+   "place": 1,
+   "taken": 25,
+   "members": 3,
+   "missed": [],
+   "missed_bonus": []
+  },
+  {
+   "team": "M727",
+   "place": 2,
+   "taken": 25,
+   "members": 3,
+   "missed": [],
+   "missed_bonus": []
+  },
+  {
+   "team": "M726",
+   "place": 3,
+   "taken": 25,
+   "members": 4,
+   "missed": [],
+   "missed_bonus": []
+  },
+  {
+   "team": "M729",
+   "place": 4,
+   "taken": 25,
+   "members": 3,
+   "missed": [],
+   "missed_bonus": []
+  },
+  {
+   "team": "M701",
+   "place": 5,
+   "taken": 25,
+   "members": 3,
+   "missed": [],
+   "missed_bonus": []
+  },
+  {
+   "team": "M748",
+   "place": 6,
+   "taken": 25,
+   "members": 4,
+   "missed": [],
+   "missed_bonus": []
+  },
+  {
+   "team": "M733",
+   "place": 7,
+   "taken": 25,
+   "members": 3,
+   "missed": [],
+   "missed_bonus": []
+  },
+  {
+   "team": "M706",
+   "place": 8,
+   "taken": 25,
+   "members": 4,
+   "missed": [],
+   "missed_bonus": []
+  },
+  {
+   "team": "M718",
+   "place": 9,
+   "taken": 25,
+   "members": 4,
+   "missed": [],
+   "missed_bonus": []
+  },
+  {
+   "team": "M721",
+   "place": 10,
+   "taken": 25,
+   "members": 4,
+   "missed": [],
+   "missed_bonus": []
+  },
+  {
+   "team": "M713",
+   "place": 11,
+   "taken": 25,
+   "members": 3,
+   "missed": [],
+   "missed_bonus": []
+  },
+  {
+   "team": "M717",
+   "place": 12,
+   "taken": 25,
+   "members": 2,
+   "missed": [],
+   "missed_bonus": [
+    "749"
+   ]
+  },
+  {
+   "team": "M716",
+   "place": 13,
+   "taken": 25,
+   "members": 4,
+   "missed": [],
+   "missed_bonus": []
+  },
+  {
+   "team": "M704",
+   "place": 14,
+   "taken": 25,
+   "members": 2,
+   "missed": [],
+   "missed_bonus": []
+  },
+  {
+   "team": "M710",
+   "place": 15,
+   "taken": 25,
+   "members": 2,
+   "missed": [],
+   "missed_bonus": [
+    "719"
+   ]
+  },
+  {
+   "team": "M776",
+   "place": 16,
+   "taken": 25,
+   "members": 3,
+   "missed": [],
+   "missed_bonus": [
+    "714",
+    "749"
+   ]
+  },
+  {
+   "team": "M761",
+   "place": 17,
+   "taken": 25,
+   "members": 3,
+   "missed": [],
+   "missed_bonus": [
+    "714",
+    "735"
+   ]
+  },
+  {
+   "team": "M702",
+   "place": 18,
+   "taken": 25,
+   "members": 4,
+   "missed": [],
+   "missed_bonus": [
+    "714",
+    "749"
+   ]
+  },
+  {
+   "team": "M707",
+   "place": 19,
+   "taken": 25,
+   "members": 1,
+   "missed": [],
+   "missed_bonus": [
+    "714"
+   ]
+  },
+  {
+   "team": "M714",
+   "place": 20,
+   "taken": 25,
+   "members": 3,
+   "missed": [],
+   "missed_bonus": [
+    "714"
+   ]
+  },
+  {
+   "team": "M746",
+   "place": 21,
+   "taken": 25,
+   "members": 3,
+   "missed": [],
+   "missed_bonus": [
+    "714",
+    "749"
+   ]
+  },
+  {
+   "team": "M700",
+   "place": 22,
+   "taken": 25,
+   "members": 4,
+   "missed": [],
+   "missed_bonus": [
+    "714",
+    "719",
+    "749"
+   ]
+  },
+  {
+   "team": "M708",
+   "place": 23,
+   "taken": 24,
+   "members": 4,
+   "missed": [
+    "721"
+   ],
+   "missed_bonus": []
+  },
+  {
+   "team": "M731",
+   "place": 24,
+   "taken": 24,
+   "members": 2,
+   "missed": [
+    "745"
+   ],
+   "missed_bonus": [
+    "714",
+    "749"
+   ]
+  },
+  {
+   "team": "M738",
+   "place": 25,
+   "taken": 23,
+   "members": 2,
+   "missed": [
+    "721",
+    "745"
+   ],
+   "missed_bonus": []
+  },
+  {
+   "team": "M711",
+   "place": 26,
+   "taken": 23,
+   "members": 4,
+   "missed": [
+    "745",
+    "755"
+   ],
+   "missed_bonus": [
+    "714"
+   ]
+  },
+  {
+   "team": "M730",
+   "place": 27,
+   "taken": 23,
+   "members": 2,
+   "missed": [
+    "729",
+    "742"
+   ],
+   "missed_bonus": []
+  },
+  {
+   "team": "M709",
+   "place": 28,
+   "taken": 23,
+   "members": 2,
+   "missed": [
+    "729",
+    "742"
+   ],
+   "missed_bonus": []
+  },
+  {
+   "team": "M705",
+   "place": 29,
+   "taken": 23,
+   "members": 2,
+   "missed": [
+    "729",
+    "742"
+   ],
+   "missed_bonus": [
+    "714",
+    "735",
+    "749"
+   ]
+  },
+  {
+   "team": "M724",
+   "place": 30,
+   "taken": 23,
+   "members": 2,
+   "missed": [
+    "715",
+    "745"
+   ],
+   "missed_bonus": [
+    "714",
+    "749"
+   ]
+  },
+  {
+   "team": "M703",
+   "place": 31,
+   "taken": 23,
+   "members": 2,
+   "missed": [
+    "744",
+    "764"
+   ],
+   "missed_bonus": [
+    "714",
+    "719",
+    "735",
+    "749"
+   ]
+  },
+  {
+   "team": "M734",
+   "place": 32,
+   "taken": 21,
+   "members": 4,
+   "missed": [
+    "715",
+    "721",
+    "729",
+    "745"
+   ],
+   "missed_bonus": [
+    "719"
+   ]
+  },
+  {
+   "team": "M737",
+   "place": 33,
+   "taken": 20,
+   "members": 3,
+   "missed": [
+    "709",
+    "715",
+    "721",
+    "742",
+    "764"
+   ],
+   "missed_bonus": [
+    "719",
+    "749"
+   ]
+  },
+  {
+   "team": "M712",
+   "place": 34,
+   "taken": 20,
+   "members": 2,
+   "missed": [
+    "712",
+    "715",
+    "742",
+    "744",
+    "745"
+   ],
+   "missed_bonus": []
+  },
+  {
+   "team": "M722",
+   "place": 35,
+   "taken": 20,
+   "members": 3,
+   "missed": [
+    "705",
+    "729",
+    "742",
+    "743",
+    "745"
+   ],
+   "missed_bonus": [
+    "719",
+    "749"
+   ]
+  },
+  {
+   "team": "M747",
+   "place": 36,
+   "taken": 20,
+   "members": 3,
+   "missed": [
+    "715",
+    "721",
+    "742",
+    "745",
+    "755"
+   ],
+   "missed_bonus": [
+    "714",
+    "719",
+    "735",
+    "749"
+   ]
+  },
+  {
+   "team": "M728",
+   "place": 37,
+   "taken": 19,
+   "members": 2,
+   "missed": [
+    "705",
+    "729",
+    "742",
+    "755",
+    "769",
+    "771"
+   ],
+   "missed_bonus": [
+    "714",
+    "719",
+    "735",
+    "749"
+   ]
+  },
+  {
+   "team": "M732",
+   "place": 38,
+   "taken": 17,
+   "members": 1,
+   "missed": [
+    "705",
+    "709",
+    "721",
+    "729",
+    "742",
+    "743",
+    "755",
+    "769"
+   ],
+   "missed_bonus": [
+    "749"
+   ]
+  },
+  {
+   "team": "M779",
+   "place": 39,
+   "taken": 16,
+   "members": 3,
+   "missed": [
+    "705",
+    "710",
+    "712",
+    "715",
+    "729",
+    "739",
+    "742",
+    "745",
+    "764"
+   ],
+   "missed_bonus": [
+    "714",
+    "719",
+    "749"
+   ]
+  },
+  {
+   "team": "M760",
+   "place": 40,
+   "taken": 9,
+   "members": 2,
+   "missed": [
+    "701",
+    "702",
+    "705",
+    "709",
+    "710",
+    "712",
+    "715",
+    "739",
+    "742",
+    "744",
+    "745",
+    "748",
+    "753",
+    "755",
+    "764",
+    "767"
+   ],
+   "missed_bonus": [
+    "714",
+    "719",
+    "735"
+   ]
+  },
+  {
+   "team": "M777",
+   "place": null,
+   "taken": 11,
+   "members": 3,
+   "missed": [
+    "705",
+    "709",
+    "715",
+    "720",
+    "721",
+    "729",
+    "739",
+    "742",
+    "744",
+    "745",
+    "748",
+    "755",
+    "764",
+    "767"
+   ],
+   "missed_bonus": [
+    "714",
+    "719",
+    "735",
+    "749"
+   ]
+  }
+ ],
+ "sphynx-pro": [
+  {
+   "team": "P706",
+   "place": 1,
+   "taken": 29,
+   "members": 4,
+   "missed": [],
+   "missed_bonus": []
+  },
+  {
+   "team": "P709",
+   "place": 2,
+   "taken": 29,
+   "members": 4,
+   "missed": [],
+   "missed_bonus": [
+    "716",
+    "760"
+   ]
+  },
+  {
+   "team": "P708",
+   "place": 3,
+   "taken": 29,
+   "members": 4,
+   "missed": [],
+   "missed_bonus": [
+    "716",
+    "732",
+    "760"
+   ]
+  },
+  {
+   "team": "P712",
+   "place": 4,
+   "taken": 29,
+   "members": 3,
+   "missed": [],
+   "missed_bonus": [
+    "716",
+    "760"
+   ]
+  },
+  {
+   "team": "P702",
+   "place": 5,
+   "taken": 29,
+   "members": 3,
+   "missed": [],
+   "missed_bonus": [
+    "716",
+    "760"
+   ]
+  },
+  {
+   "team": "P707",
+   "place": 6,
+   "taken": 29,
+   "members": 3,
+   "missed": [],
+   "missed_bonus": [
+    "716",
+    "747",
+    "760"
+   ]
+  },
+  {
+   "team": "P719",
+   "place": 7,
+   "taken": 28,
+   "members": 2,
+   "missed": [
+    "722"
+   ],
+   "missed_bonus": [
+    "716"
+   ]
+  },
+  {
+   "team": "P714",
+   "place": 8,
+   "taken": 28,
+   "members": 4,
+   "missed": [
+    "722"
+   ],
+   "missed_bonus": [
+    "716"
+   ]
+  },
+  {
+   "team": "P718",
+   "place": 9,
+   "taken": 27,
+   "members": 4,
+   "missed": [
+    "723",
+    "742"
+   ],
+   "missed_bonus": [
+    "716",
+    "732",
+    "747",
+    "760"
+   ]
+  },
+  {
+   "team": "P700",
+   "place": 10,
+   "taken": 26,
+   "members": 1,
+   "missed": [
+    "717",
+    "722",
+    "726"
+   ],
+   "missed_bonus": [
+    "716",
+    "732"
+   ]
+  },
+  {
+   "team": "P704",
+   "place": 11,
+   "taken": 24,
+   "members": 3,
+   "missed": [
+    "711",
+    "722",
+    "734",
+    "742",
+    "765"
+   ],
+   "missed_bonus": [
+    "716",
+    "732",
+    "747",
+    "760"
+   ]
+  },
+  {
+   "team": "P713",
+   "place": 12,
+   "taken": 16,
+   "members": 2,
+   "missed": [
+    "703",
+    "711",
+    "719",
+    "722",
+    "723",
+    "726",
+    "727",
+    "734",
+    "742",
+    "754",
+    "758",
+    "765",
+    "770"
+   ],
+   "missed_bonus": [
+    "716",
+    "732",
+    "747",
+    "760"
+   ]
+  },
+  {
+   "team": "P716",
+   "place": 13,
+   "taken": 12,
+   "members": 2,
+   "missed": [
+    "703",
+    "711",
+    "719",
+    "722",
+    "726",
+    "734",
+    "736",
+    "741",
+    "745",
+    "752",
+    "754",
+    "756",
+    "763",
+    "764",
+    "765",
+    "766",
+    "767"
+   ],
+   "missed_bonus": [
+    "716",
+    "732",
+    "747",
+    "760"
+   ]
+  }
+ ]
+}

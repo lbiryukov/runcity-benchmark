@@ -36,4 +36,8 @@ published answers. `README.md` has the design; `src/rcbench/` the code; tests ru
   `riddle-solver*.md` files, which must keep saying the same below their headers, and works in a Codex home of
   its own (`~/.codex-rcbench`), never the user's `~/.codex`. A tool Codex offers the model that is not in
   `trace.CODEX_HARNESS` stops the run before it starts; do not add to that list without checking what the tool can reach.
+- Under Codex a riddle's picture reaches the model only when the model's own script passes the block on
+  (`image(...)` in the JavaScript cell). Which pictures a solver's model was sent is read from Codex's session
+  log before it is removed (`codex.session_facts`), and an answer to a picture riddle given without its picture
+  is flagged. The solver is not told about `image(...)`: its instructions stay the ones the Claude solvers read.
 - Work on a branch and open a draft pull request; `main` is the stable line.

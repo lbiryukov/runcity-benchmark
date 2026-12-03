@@ -128,6 +128,42 @@ def parse_stats(html: str) -> dict[str, tuple[int, int]]:
     return stats
 
 
+def parse_results(html: str) -> list[dict]:
+    """A category's results page: every team with its place, the number of checkpoints it was credited with,
+    how many people it had, and the checkpoints it was not credited with (main ones and bonuses apart).
+    No names are kept: a team is its start number. A team out of the standings has place None.
+    """
+    table = BeautifulSoup(html, "html.parser").find("table", class_="result")
+    teams = []
+    for item in table.find_all("tr", class_="team-list-item") if table else []:
+        details = item.find_next_sibling("tr")
+        if details is None or "result-details" not in (details.get("class") or []):
+            details = None
+        missed = {"incorrect_cps": [], "incorrect_bonuses": []}
+        for block in details.find_all("div", class_="incorrect-cps") if details else []:
+            current = None
+            for el in block.find_all(["h4", "strong"]):
+                if el.name == "h4":
+                    marker = el.find("span", attrs={"data-id": True})
+                    current = marker["data-id"].rsplit(".", 1)[-1] if marker else None
+                elif "cp-num" in (el.get("class") or []) and current in missed:
+                    missed[current].append(el.get_text(strip=True))
+        place = item.find("td", class_="place").get_text(strip=True)
+        taken = item.find("td", class_="quant").get_text(strip=True)
+        players = details.find("div", class_="players") if details else None
+        teams.append({"team": item.get("id") or "", "place": int(place) if place.isdigit() else None,
+                      "taken": int(taken) if taken.isdigit() else None,
+                      "members": len(players.find_all("div", class_="newline")) if players else None,
+                      "missed": missed["incorrect_cps"], "missed_bonus": missed["incorrect_bonuses"]})
+    return teams
+
+
+def scrape_results(slug: str, routes: list[str], raw_dir: Path, refresh: bool = False) -> dict:
+    """The results of the given categories of a finished game: {route: [team, ...]} (see `parse_results`)."""
+    return {route: parse_results(fetch(f"{BASE}/{slug}/result/{route}/", raw_dir, refresh=refresh))
+            for route in routes}
+
+
 def scrape_event(slug: str, raw_dir: Path, known: list[Task] = (), refresh: bool = False) -> list[Task]:
     """All checkpoints of a game, merged across its categories, with team statistics and duplicates marked.
 

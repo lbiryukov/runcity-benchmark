@@ -1,4 +1,4 @@
-"""rcbench scrape | run | report | html-report | review | sub-start | sub-status | sub-resume | sub-infra | sub-declined |
+"""rcbench scrape | teams | run | report | html-report | review | sub-start | sub-status | sub-resume | sub-infra | sub-declined |
 sub-redo | sub-finish | codex-login | codex-solve | slim-transcripts | check-perplexity"""
 from __future__ import annotations
 
@@ -51,6 +51,23 @@ def cmd_scrape(a: argparse.Namespace) -> None:
         if age > MAX_AGE:
             print(f"  WARNING: the game is {age.days} days back, outside the 365-day Time Machine window. "
                   f"It cannot be run in snapshot mode, so its results cannot be told apart from leakage.")
+
+
+def cmd_teams(a: argparse.Namespace) -> None:
+    from .scrape import scrape_results
+    for slug in a.events:
+        tasks = load_tasks(a.data / "tasks" / f"{slug}.jsonl")
+        routes = a.routes or sorted({r for t in tasks for r in t.routes}
+                                    - {r for t in tasks if t.kind != "riddle" for r in t.routes})
+        results = scrape_results(slug, routes, a.data / "raw", refresh=a.refresh)
+        out = a.data / "teams" / f"{slug}.json"
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(json.dumps(results, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+        print(f"{slug}: results of {len(results)} categories -> {out}")
+        for route, teams in results.items():
+            ranked = [t for t in teams if t["place"] is not None]
+            print(f"  {route}: {len(ranked)} teams in the standings ({sum(t['members'] or 0 for t in ranked)} people)"
+                  f", {len(teams) - len(ranked)} out of them")
 
 
 def cmd_images(a: argparse.Namespace) -> None:
@@ -277,7 +294,9 @@ def cmd_html_report(a: argparse.Namespace) -> None:
     from .html_report import build
     dirs = [p for given in a.runs for p in ([given] if (given / "results.jsonl").is_file()
                                             else sorted(d for d in given.iterdir() if (d / "results.jsonl").is_file()))]
-    data = build(dirs, a.out, a.game, a.tasks)
+    if a.public and not a.game:
+        raise SystemExit("--public makes the page of one game: give --game")
+    data = build(dirs, a.out, a.game, a.tasks, publish=a.public)
     print(f"{a.out}: {len(data['runs'])} runs, {len(data['tasks'])} riddles, {len(data['results'])} answers")
     if a.game:
         from collections import Counter
@@ -285,6 +304,10 @@ def cmd_html_report(a: argparse.Namespace) -> None:
         routes = Counter(r for t in data["tasks"] for r in t["routes"])
         print("levels: " + ", ".join(f"{name} {n}" for name, n in levels.items()))
         print("routes: " + ", ".join(f"{name} {n}" for name, n in sorted(routes.items())))
+        pictures = sum(bool(t.get("pictures") or t.get("pics")) for t in data["tasks"])
+        print(f"riddles with pictures: {pictures}")
+        for route in data["single"].get("teams", []):
+            print(f"teams of {route['route']}: {len(route['teams'])} in the standings, {len(route['tasks'])} riddles of the page")
 
 
 def cmd_sub_start(a: argparse.Namespace) -> None:
@@ -583,6 +606,12 @@ def main() -> None:
     s.add_argument("--refresh", action="store_true", help="download the pages again instead of using data/raw")
     s.set_defaults(func=cmd_scrape)
 
+    tm = sub.add_parser("teams", help="download the teams' results of a game's riddle categories into data/teams/<event>.json")
+    tm.add_argument("events", nargs="+", help="event slugs, e.g. 2026; the task file data/tasks/<event>.jsonl must exist")
+    tm.add_argument("--routes", nargs="*", help="categories to take (default: those whose checkpoints are all riddles)")
+    tm.add_argument("--refresh", action="store_true", help="download the pages again instead of using data/raw")
+    tm.set_defaults(func=cmd_teams)
+
     im = sub.add_parser("images", help="download the pictures attached to riddles into data/images/<event>/")
     im.add_argument("tasks", nargs="+", type=Path, help="task files, e.g. data/tasks/kazan2026.jsonl")
     im.add_argument("--refresh", action="store_true", help="download again what is already stored")
@@ -642,6 +671,9 @@ def main() -> None:
                                    "riddles graded by the game's categories")
     hr.add_argument("--tasks", type=Path, default=Path("data/tasks"),
                     help="where the games' task files are; --game reads the riddles' categories there")
+    hr.add_argument("--public", action="store_true",
+                    help="with --game: a page to publish, with links to the riddles on runcity.org instead of their "
+                         "texts and pictures, and without keys or the solvers' answers")
     hr.set_defaults(func=cmd_html_report)
 
     ss = sub.add_parser("sub-start", help="subscription mode: open a run for Claude Code subagents")
