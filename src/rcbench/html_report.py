@@ -206,7 +206,8 @@ def _teams(game: str, tasks: dict, home: Path) -> list[dict]:
         ranked = [t for t in teams if t.get("place") is not None]
         if not on or not ranked:
             continue
-        out.append({"route": route, "name": ROUTE_NAMES.get(route, route), "tasks": sorted(on, key=_cp_order),
+        bonus = sorted({f"{game}/cp{cp}" for t in teams for cp in t.get("missed_bonus", [])}, key=_cp_order)
+        out.append({"route": route, "name": ROUTE_NAMES.get(route, route), "tasks": sorted(on, key=_cp_order), "bonus": bonus,
                     "teams": [{"team": t["team"], "place": t["place"], "members": t.get("members"),
                                "missed": [f"{game}/cp{cp}" for cp in t.get("missed", []) + t.get("missed_bonus", [])]}
                               for t in ranked]})
@@ -499,6 +500,16 @@ details summary { cursor: pointer; color: var(--accent); }
     <div class="legend" id="people-legend"></div>
     <div id="people-total"></div>
     <div id="people"></div>
+  </section>
+
+  <section class="card" id="place-card" hidden>
+    <div class="row"><h2>Какое место заняли бы модели</h2><div class="seg" id="place-pics" role="group" aria-label="Загадки с картинками">
+      <button data-pics="with">Включая загадки с картинками</button><button data-pics="without">Без загадок с картинками</button></div></div>
+    <p class="sub">Модель — как команда в зачёте категории, без интернета. Места считаются, как у организаторов, по числу взятых
+      основных КП; бонусы на число КП не влияют. Считаются только основные загадки бенчмарка, команды перераспределены по ним
+      же. При равном числе КП организаторы сравнивают время, а его у модели нет, поэтому место — диапазон: от первого до
+      последнего среди команд с тем же числом КП. «Fable + Astra» — загадка взята, если её решила хотя бы одна из двух.</p>
+    <div id="place"></div>
   </section>
 
   <section class="card">
@@ -1079,6 +1090,69 @@ function drawPeople() {
 }
 document.querySelectorAll("#people-pics button").forEach(b => b.onclick = () => { peopleWithPics = b.dataset.pics === "with"; drawPeople(); });
 
+// ---------- chart: the place a model would have taken ----------
+const PLAYERS = [{name: "Fable", models: ["fable"]}, {name: "Astra", models: ["gpt-6.2-astra"]},
+                 {name: "Fable + Astra", models: ["fable", "gpt-6.2-astra"]}];
+let placeWithPics = true;
+function drawPlace() {
+  const card = document.getElementById("place-card");
+  const routes = S && S.teams ? S.teams.filter(r => /^sphynx-/.test(r.route)) : [];
+  const players = PLAYERS.filter(p => p.models.every(m => D.models.includes(m)));
+  if (!routes.length || !players.length) { card.hidden = true; return; }
+  card.hidden = false;
+  const pics = document.getElementById("place-pics");
+  pics.hidden = !picTasks;
+  pics.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", (b.dataset.pics === "with") === placeWithPics));
+  const R = rows().filter(r => r.arm === "closed" && r.outcome === "correct");
+  const solved = new Set(R.map(r => r.model + "|" + r.task));
+  let html = "";
+  for (const route of routes) {
+    const bonus = new Set(route.bonus || []);
+    const main = route.tasks.filter(id => !bonus.has(id) && (placeWithPics || !hasPics(TASKS[id])));
+    const inMain = new Set(main), n = main.length;
+    if (!n) continue;
+    const counts = route.teams.map(t => n - t.missed.filter(id => inMain.has(id)).length).sort((a, b) => b - a);
+    const N = counts.length;
+    const res = players.map(p => {
+      const got = main.filter(id => p.models.some(m => solved.has(m + "|" + id))).length;
+      return {p, got, from: 1 + counts.filter(c => c > got).length, to: 1 + counts.filter(c => c >= got).length};
+    });
+    // places 1..N+1 left to right; teams with the same number of KPs are a band, a model is a bar over its places
+    const W = 1000, L = 150, Rr = 20, plotW = W - L - Rr, cell = plotW / (N + 1);
+    const xs = pl => L + (pl - 1) * cell;
+    const rowH = 34, top = 44, H = top + players.length * rowH + 30;
+    let s = `<svg viewBox="0 0 ${W} ${H}" style="width:100%;max-width:${W}px;min-width:640px" role="img" aria-label="Места моделей: ${esc(route.name)}">`;
+    let i = 0, band = 0;
+    while (i < N) {
+      let j = i; while (j < N && counts[j] === counts[i]) j++;
+      const x0 = xs(i + 1), w = (j - i) * cell;
+      s += `<g data-tip="${esc(`<b>Места ${i + 1}${j - i > 1 ? "–" + j : ""}</b><br>${teamsWord(j - i)} с ${counts[i]} из ${n} основных КП`)}">` +
+           `<rect x="${x0}" y="${top - 14}" width="${w}" height="${players.length * rowH + 14}" fill="${band % 2 ? "transparent" : "var(--wash)"}"/></g>`;
+      if (w > 40) s += `<text x="${x0 + w / 2}" y="${top - 20}" text-anchor="middle" style="font-size:11px">${counts[i]} КП</text>`;
+      i = j; band++;
+    }
+    for (const pl of [...new Set([1, ...Array.from({length: Math.floor(N / 5)}, (_, k) => (k + 1) * 5), N])]) {
+      s += `<text x="${xs(pl) + cell / 2}" y="${H - 8}" text-anchor="middle" style="font-size:11px">${pl}</text>`;
+    }
+    s += `<text x="${L - 10}" y="${H - 8}" text-anchor="end" style="font-size:11px">место</text>`;
+    res.forEach((r, k) => {
+      const cy = top + k * rowH + rowH / 2 - 4, x0 = xs(r.from) + 2, w = (r.to - r.from + 1) * cell - 4;
+      const range = r.from === r.to ? `${r.from}` : `${r.from}–${r.to}`;
+      const tip = `<b>${esc(r.p.name)}</b> · ${alabel("closed")}<br>основных КП ${r.got} из ${n}<br>место ${range} из ${N + 1}`;
+      const label = `${range} место · ${r.got} из ${n} КП`, right = x0 + w + 8 + label.length * 6.4 > W;
+      s += `<g data-tip="${esc(tip)}"><text x="${L - 10}" y="${cy + 4}" text-anchor="end" style="fill:var(--ink);font-size:13px;font-weight:600">${esc(r.p.name)}</text>` +
+           `<rect x="${x0}" y="${cy - 8}" width="${w}" height="16" rx="8" fill="var(--net-off)"/>` +
+           `<text x="${right ? x0 - 8 : x0 + w + 8}" y="${cy + 4}" text-anchor="${right ? "end" : "start"}" style="fill:var(--ink);font-size:12px">${label}</text></g>`;
+    });
+    s += "</svg>";
+    html += `<div class="route"><h3>${esc(route.name)} <span class="muted">· ${riddles(n)} (основные КП) · ${teamsWord(N)} в зачёте</span></h3>` +
+            `<div class="tablewrap">${s}</div></div>`;
+  }
+  const el = document.getElementById("place");
+  el.innerHTML = html; bindTips(el);
+}
+document.querySelectorAll("#place-pics button").forEach(b => b.onclick = () => { placeWithPics = b.dataset.pics === "with"; drawPlace(); });
+
 // ---------- table ----------
 // The page scrolls as one, and the table may scroll sideways in its frame, so the header cannot simply stick:
 // once it has gone above the window, a copy of it is shown at the top, column for column, moved with the frame.
@@ -1227,7 +1301,7 @@ function refresh() {
                                 : `Прогонов выбрано: ${selRuns.size} из ${D.runs.length}`;
   document.getElementById("summary").textContent =
     `${what} · прогонов в расчёте: ${new Set(R.map(r => r.run)).size} · загадок: ${new Set(R.map(r => r.task)).size} · решений: ${R.length}`;
-  drawBars(); drawPeople(); drawHeatArms(); drawHeat(); drawTable(); drawCanary();
+  drawBars(); drawPeople(); drawPlace(); drawHeatArms(); drawHeat(); drawTable(); drawCanary();
 }
 drawRuns(); refresh();
 })();

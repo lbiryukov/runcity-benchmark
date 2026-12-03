@@ -151,5 +151,5 @@ def test_one_game_page_carries_the_teams_of_its_riddle_categories(tmp_path):
         {"team": "P9", "place": None, "taken": 0, "members": 2, "missed": ["1", "2"], "missed_bonus": []}]}))
     run = _run(tmp_path, "r1", "sonnet", [_row("sonnet", "closed", f"2026/cp{n}", "correct") for n in (1, 2)])
     data = collect([run], "2026", tmp_path / "data" / "tasks", tmp_path)
-    assert data["single"]["teams"] == [{"route": "sphynx-pro", "name": "Сфинкс-Про", "tasks": ["2026/cp1", "2026/cp2"],
+    assert data["single"]["teams"] == [{"route": "sphynx-pro", "name": "Сфинкс-Про", "tasks": ["2026/cp1", "2026/cp2"], "bonus": ["2026/cp2"],
                                         "teams": [{"team": "P1", "place": 1, "members": 3, "missed": ["2026/cp2"]}]}]

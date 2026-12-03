@@ -66,6 +66,14 @@ people, did better than the best model and than all the models together, and the
 the charts. A switch leaves the picture riddles in (no web arm then) or out (the default, with the web arm).
 Rerun `rcbench teams` only when the organisers change the results; the builder prints how many teams each category got.
 
+### The place a model would have taken
+
+Next to it, the page puts Fable, Astra and both together (a riddle any of the two solved) in the standings of
+Sphinx Light, Middle and Pro without the web, with the same switch for the picture riddles. Places go as the
+organisers count them, by the main checkpoints taken (a bonus is a checkpoint that some team has under «Невзятые
+бонусы» and does not count); only the main riddles of the page count, for the teams too. Teams with the same count
+are ordered by time on the day, which a model has not, so its place is a range across them.
+
 ## Rules
 
 - **The report holds the organisers' keys** (the «Отгадка» in every card) and the riddles; so does
