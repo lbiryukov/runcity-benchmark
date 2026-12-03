@@ -190,11 +190,6 @@ def start_run(home: Path, task_files: list[Path], model: str, arms: tuple[str, .
     # A picture riddle is shown from the repository, never from the site: the files and their hashes are fixed
     # here, so every solver and judge of the run gets the same bytes.
     pictures = {t.id: images.of_task(home, t) for t in picked if "image" in t.media}
-    if harness == "codex" and pictures:
-        # Not checked: whether Codex hands a picture from a tool result to the model, and how it lands in the
-        # event stream that is kept as the transcript. An unseen picture would be scored as an unsolved riddle.
-        raise ValueError(f"picture riddles are not run on Codex yet ({len(pictures)} picked): whether a picture "
-                         f"in a tool result reaches the model there has not been checked; leave --with-images out")
     absent = sorted(i for i, found in pictures.items() if not found)
     if absent:
         raise ValueError(f"the pictures of {len(absent)} riddles are not in data/images/ (download them with "
@@ -838,6 +833,17 @@ def finish_run(home: Path, transcripts_root: Path | None = None, run_dir: Path |
             row["declined"] = {k: declined.get(k) for k in ("category", "wording", "at")}
         row.update(G.grade(row, task))
         row["flags"] = G.audit(row, task) + traces[solver_id]["flags"]
+        # Under Codex a picture reaches the model only if the model's own script passes it on (see
+        # codex.session_facts). An answer given without the picture is an answer to half a riddle: say so.
+        expected = [p["sha256"] for p in (run.get("tasks") or {}).get("pictures", {}).get(task.id, [])]
+        if expected and answer and solver.get("harness") == "codex":
+            shown = solver.get("pictures_shown")
+            if shown is None:
+                row["flags"].append("whether the solver's model was shown the riddle's picture was not recorded")
+            elif not {p["sha256"] for p in shown} >= set(expected):
+                seen = sum(1 for sha in expected if sha in {p["sha256"] for p in shown})
+                row["flags"].append(f"the solver's model was not shown the riddle's picture: {seen} of {len(expected)} "
+                                    f"reached it as a picture")
         # Answers of one run are comparable when the solvers read the same instructions. An id solved again
         # after the wording changed says so; an answer from before the wording was recorded says nothing.
         if answer and answer.get("wording") and started_under and answer["wording"] != started_under:

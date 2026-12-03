@@ -1,0 +1,6 @@
+{"at": "2026-12-02T12:57:43+00:00", "observed_at": "2026-12-02T12:56:57.446706Z", "label": "start", "five_hour": {"utilization": 0.44, "resets_at": 1796224200}, "seven_day": {"utilization": 0.42, "resets_at": 1796464800}}
+{"at": "2026-12-02T13:47:46+00:00", "observed_at": "2026-12-02T13:47:31.641067Z", "label": "batch", "five_hour": {"utilization": 0.57, "resets_at": 1796224200}, "seven_day": {"utilization": 0.43, "resets_at": 1796464800}}
+{"at": "2026-12-02T14:04:40+00:00", "observed_at": "2026-12-02T14:04:16.786903Z", "label": "batch", "five_hour": {"utilization": 0.6, "resets_at": 1796224200}, "seven_day": {"utilization": 0.44, "resets_at": 1796464800}}
+{"at": "2026-12-02T14:23:53+00:00", "observed_at": "2026-12-02T14:23:26.053244Z", "label": "batch", "five_hour": {"utilization": 0.67, "resets_at": 1796224200}, "seven_day": {"utilization": 0.45, "resets_at": 1796464800}}
+{"at": "2026-12-02T14:51:42+00:00", "observed_at": "2026-12-02T14:51:21.881740Z", "label": "batch", "five_hour": {"utilization": 0.72, "resets_at": 1796224200}, "seven_day": {"utilization": 0.45, "resets_at": 1796464800}}
+{"at": "2026-12-02T15:00:14+00:00", "observed_at": "2026-12-02T14:59:57.871874Z", "label": "end", "five_hour": {"utilization": 0.75, "resets_at": 1796224200}, "seven_day": {"utilization": 0.46, "resets_at": 1796464800}}

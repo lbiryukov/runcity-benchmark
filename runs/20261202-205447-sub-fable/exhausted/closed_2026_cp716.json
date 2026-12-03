@@ -1,0 +1,1 @@
+{"kind": "exhausted", "stops": 2, "at": "2026-12-03T01:52:23+00:00", "reason": "the solver ran into its output limit 2 time(s) and gave no answer; it was then stopped: the solver subagent was stopped by the subscription's 5-hour usage limit (HTTP 429, rate_limit) before giving an answer"}
