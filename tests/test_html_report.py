@@ -116,3 +116,27 @@ def test_one_game_page_needs_the_game_s_task_file(tmp_path):
     run = _run(tmp_path, "r1", "sonnet", [_row("sonnet", "closed", "2026/cp1", "correct")])
     with pytest.raises(FileNotFoundError):
         collect([run], "2026", tmp_path / "nowhere")
+
+
+def test_one_game_page_carries_the_riddles_pictures_scaled_down(tmp_path):
+    import hashlib
+    import io
+
+    from PIL import Image
+
+    from rcbench.tasks import save_tasks
+    task = _task("2026/cp1", ["sphynx-light"])
+    task.image_urls = ["https://img.example/1.jpg"]
+    save_tasks([task, _task("2026/cp2", ["sphynx-pro"])], tmp_path / "data" / "tasks" / "2026.jsonl")
+    buf = io.BytesIO(); Image.new("RGB", (2000, 1000), "red").save(buf, "JPEG")
+    folder = tmp_path / "data" / "images" / "2026"; folder.mkdir(parents=True)
+    (folder / "cp1_1.jpg").write_bytes(buf.getvalue())
+    (folder / "index.json").write_text(json.dumps({"2026/cp1": [{"file": "cp1_1.jpg", "source": "https://img.example/1.jpg",
+                                                                 "sha256": hashlib.sha256(buf.getvalue()).hexdigest()}]}))
+    run = _run(tmp_path, "r1", "sonnet", [_row("sonnet", "closed", f"2026/cp{n}", "correct") for n in (1, 2)])
+    data = collect([run], "2026", tmp_path / "data" / "tasks", tmp_path)
+    one, two = data["tasks"]
+    assert len(one["pictures"]) == 1 and one["pictures"][0].startswith("data:image/jpeg;base64,") and "pictures" not in two
+    import base64
+    with Image.open(io.BytesIO(base64.b64decode(one["pictures"][0].partition(",")[2]))) as img:
+        assert max(img.size) == 720

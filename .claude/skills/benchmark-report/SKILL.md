@@ -37,13 +37,15 @@ built from the same `runs.txt` with `--game 2026`. It has no filter (the newest 
 riddle is taken) and no `live` arm; `closed` and `dated` are named «без интернета» and «с интернетом». Every
 riddle carries a category: the easiest of Sphinx Light, Middle and Pro whose route has it (`LEVELS` in
 `html_report.py`, by the route slugs of `data/tasks/2026.jsonl`), or «Другие категории» when it is on none of
-them. The bars show one column per model and category: the column is the share without the web, and the share
-with the web is a mark across the column at its height (`--net-on`), not a column of its own and not a part
-stacked on top; both numbers stand in two rows under the axis, grouped by category or, on a switch, by model.
-A share counted over fewer riddles than its group has (an answer lost to an infrastructure fault is left out)
-is starred and named under the chart. A model that ran in one arm only (the Codex runs have no web arm yet)
-has the column without the mark, or the mark alone, and a dash for the other. The groups go on as many rows as the page's width needs, and a model is named in two lines
-(«Astra» over «GPT-6.2»), so the chart stays readable with many models. The heatmap has a category switch
+them. The first chart is every riddle without the web: one column per model. The second block is a chart per
+category (Light, Middle, Pro, «Другие категории», two in a row) with a switch: including the riddles that have a
+picture, or without them. The share with the web (a mark across the column at its height, `--net-on`, with its
+row of numbers under the axis) is shown only without the picture riddles, which were run without the web alone.
+Under that block's title stands one sentence: what a riddle's category is. A share counted over fewer riddles than
+its group has (an answer lost to an infrastructure fault is left out) is starred and named under the chart. A model
+that ran in one arm only has the column without the mark, or the mark alone, and a dash for the other. A model is
+named in two lines («Astra» over «GPT-6.2»). The table and the cards show the riddles' pictures, from the copies in
+`data/images/` scaled down to 720 px (`THUMB_SIDE`), so the page stays small enough to send; a click enlarges one. The heatmap has a category switch
 next to the family switch; the table has a category column, gives a model columns only for the arms it ran
 in, and closes its columns up when there are many. The builder reads the routes from the task file itself and prints
 how many riddles each category and route got: check the counts, do not open the task file.

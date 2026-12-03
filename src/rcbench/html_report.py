@@ -9,9 +9,13 @@ The page holds what the judge saw, the organisers' key included, so it is as pri
 """
 from __future__ import annotations
 
+import base64
+import io
 import json
 import re
 from pathlib import Path
+
+from . import images
 
 from .grade import DECLINED, NOT_SCORED, clues_of, latest
 from .tasks import load_tasks
@@ -26,6 +30,9 @@ ARM_ORDER = ["closed", "snapshot", "dated", "live"]
 # A game's categories that grade its riddles, easiest first: (route slug on runcity.org, name on the page).
 # A riddle is given the easiest of them it is on, so the groups do not overlap.
 LEVELS = {"2026": [("sphynx-light", "Sphinx Light"), ("sphynx-middle", "Sphinx Middle"), ("sphynx-pro", "Sphinx Pro")]}
+# A riddle's pictures go into the page of one game scaled down, so the page stays small enough to send by mail.
+THUMB_SIDE = 720
+THUMB_QUALITY = 72
 
 
 def model_key(label: str) -> str:
@@ -146,8 +153,21 @@ def _cp_order(task_id: str):
     return game, int(number) if number else 0, cp
 
 
-def _single(game: str, tasks: dict, tasks_file: Path) -> dict:
-    """Give every riddle of the game its routes and its level, from the game's task file; the page's header."""
+def _thumbnail(path: Path) -> str:
+    """A stored picture as a small JPEG data address for the page."""
+    from PIL import Image
+
+    with Image.open(path) as img:
+        img = img.convert("RGB")
+        img.thumbnail((THUMB_SIDE, THUMB_SIDE), Image.LANCZOS)
+        buf = io.BytesIO()
+        img.save(buf, "JPEG", quality=THUMB_QUALITY, optimize=True)
+    return "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode("ascii")
+
+
+def _single(game: str, tasks: dict, tasks_file: Path, home: Path = Path(".")) -> dict:
+    """Give every riddle of the game its routes, its level and its pictures, from the game's task file and the
+    copies in `data/images/`; the page's header."""
     if not tasks_file.is_file():
         raise FileNotFoundError(f"{tasks_file}: the page of one game takes the riddles' categories from its task file")
     known = {t.id: t for t in load_tasks(tasks_file)}
@@ -155,6 +175,9 @@ def _single(game: str, tasks: dict, tasks_file: Path) -> dict:
     for task in tasks.values():
         task["routes"] = list(known[task["id"]].routes) if task["id"] in known else []
         task["level"] = next((name for slug, name in names if slug in task["routes"]), None)
+        stored = images.of_task(home, known[task["id"]]) if task["id"] in known else None
+        if stored:
+            task["pictures"] = [_thumbnail(home / p["file"]) for p in stored]
     first = next(iter(known.values()), None)
     title = first.event_title if first else game
     if first and first.city and first.city.lower() not in title.lower():
@@ -162,7 +185,8 @@ def _single(game: str, tasks: dict, tasks_file: Path) -> dict:
     return {"game": game, "title": title, "levels": [name for _, name in names]}
 
 
-def collect(run_dirs: list[Path], game: str | None = None, tasks_dir: Path = Path("data/tasks")) -> dict:
+def collect(run_dirs: list[Path], game: str | None = None, tasks_dir: Path = Path("data/tasks"),
+            home: Path = Path(".")) -> dict:
     runs, results, tasks = [], [], {}
     for run_dir in run_dirs:
         manifest_path, results_path = run_dir / "run.json", run_dir / "results.jsonl"
@@ -223,7 +247,7 @@ def collect(run_dirs: list[Path], game: str | None = None, tasks_dir: Path = Pat
             "model_info": {m: model_info(m) for m in models},
             "tasks": [tasks[t] for t in sorted(tasks, key=_cp_order)]}
     if game:
-        data["single"] = _single(game, tasks, tasks_dir / f"{game}.jsonl")
+        data["single"] = _single(game, tasks, tasks_dir / f"{game}.jsonl", home)
     return data
 
 
@@ -336,6 +360,10 @@ td.marks.first, th.arm.first { border-left: 1px solid var(--grid); }
 td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
 td.text { min-width: 280px; max-width: 520px; }
 td.text .q { color: var(--ink-2); font-size: 12px; margin-top: 4px; }
+.pics { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+.pics img { max-height: 120px; max-width: 220px; border-radius: 6px; border: 1px solid var(--grid); cursor: zoom-in; background: #fff; }
+.dlg-body .pics img { max-height: 360px; max-width: 100%; }
+img.full { display: block; max-width: 100%; margin: 0 auto; border-radius: 6px; background: #fff; }
 td.cp { white-space: nowrap; color: var(--ink-2); }
 td.lvl { white-space: nowrap; }
 table.words th.arm { white-space: normal; min-width: 76px; line-height: 1.25; }
@@ -404,8 +432,7 @@ details summary { cursor: pointer; color: var(--accent); }
   </section>
 
   <section class="card">
-    <div class="row"><h2>Решено загадок, %</h2><div class="seg" id="bars-group" role="group" aria-label="Группировка" hidden>
-      <button data-group="level">По категории</button><button data-group="model">По модели</button></div></div>
+    <h2 id="bars-title">Решено загадок, %</h2>
     <p class="sub" id="bars-sub">Доля загадок, где судья признал место верным (correct), по модели и режиму. Сбои инфраструктуры и
       ответы без вердикта в знаменатель не входят. В фильтре по играм у каждой модели, ветки и загадки берётся
       решение из последнего прогона; в фильтре по прогонам решения выбранных прогонов складываются. Модели стоят по
@@ -413,6 +440,15 @@ details summary { cursor: pointer; color: var(--accent); }
     <div class="legend" id="bars-legend"></div>
     <div class="tablewrap" id="bars"></div>
     <p class="sub note" id="bars-note" hidden></p>
+  </section>
+
+  <section class="card" id="levels-card" hidden>
+    <div class="row"><h2>Решено загадок по категориям, %</h2><div class="seg" id="pics" role="group" aria-label="Загадки с картинками">
+      <button data-pics="with">Включая загадки с картинками</button><button data-pics="without">Без загадок с картинками</button></div></div>
+    <p class="sub" id="levels-sub"></p>
+    <div class="legend" id="levels-legend"></div>
+    <div class="tablewrap" id="levels"></div>
+    <p class="sub note" id="levels-note" hidden></p>
   </section>
 
   <section class="card">
@@ -521,7 +557,6 @@ const nonLive = () => D.arms.filter(a => a !== "live");
 let heatArm = nonLive().includes("dated") ? "dated" : nonLive()[0];
 let heatFam = null;     // the family whose ladder the chart shows
 let heatLevel;          // undefined: every riddle; otherwise a level (null: the riddles on none of the game's levels)
-let barGroup = "level";
 let sortBy = "id";
 if (S) {
   document.title = S.title + " · бенчмарк загадок";
@@ -590,23 +625,16 @@ function bindTips(root) {
 }
 
 // ---------- chart 1: bars ----------
-// One game: a column per model and level. The dark part is the share without the web, the light part on top of
-// it what the web adds; where the web gave less, a light line across the dark column marks its share. The
-// numbers stand in two rows under the axis, so nothing is written on the columns.
-function drawLevelBars() {
-  const R = rows(), el = document.getElementById("bars"), note = document.getElementById("bars-note");
-  const models = ranked(R);
-  const levels = [...LEVELS.map(k => ({name: lname(k), short: lshort(k), has: t => t.level === k})),
-                  {name: "Все загадки", short: "Все", has: () => true}];
-  levels.forEach(lv => { lv.n = D.tasks.filter(lv.has).length; });
-  document.getElementById("bars-group").hidden = false;
-  document.querySelectorAll("#bars-group button").forEach(b => b.setAttribute("aria-pressed", b.dataset.group === barGroup));
-  const others = [...new Set(D.tasks.filter(t => t.level == null).flatMap(t => t.routes || []))].sort();
-  document.getElementById("bars-sub").textContent =
-    "Доля загадок, где судья признал место верным (correct)." + (S.levels.length ? ` Категория загадки — самая лёгкая из ${S.levels.join(", ")}, ` +
-    "в маршруте которой она есть, поэтому группы не пересекаются." : "") +
-    " Модели стоят по возрастанию доли загадок, решённых без интернета." +
-    (LEVELS.includes(null) ? ` «${OTHER}» — загадки, которых в этих маршрутах нет: они стоят только в ${others.join(", ")}.` : "");
+// One game: first one chart of every riddle without the web, then a chart per level, with or without the riddles
+// that have a picture. A column per model is the share without the web; the share with the web is a mark across
+// the column at its height, shown only without the picture riddles (they were run without the web alone).
+// The numbers stand in rows under the axis, so nothing is written on the columns.
+const hasPics = t => !!(t && t.pictures && t.pictures.length);
+const picTasks = D.tasks.filter(hasPics).length;
+let withPics = true;
+function levelChart(id, R, models, groups, arms) {
+  const el = document.getElementById(id), note = document.getElementById(id + "-note");
+  groups.forEach(lv => { lv.n = D.tasks.filter(lv.has).length; });
   note.hidden = true;
   if (!models.length) { el.innerHTML = '<div class="empty">Нет данных</div>'; return; }
   const share = (m, lv, arm) => {
@@ -615,18 +643,17 @@ function drawLevelBars() {
     const ok = sub.filter(r => r.outcome === "correct").length;
     return {ok, n: sub.length, v: ok / sub.length, part: sub.filter(r => r.outcome === "partial").length};
   };
-  const byLevel = barGroup === "level";
-  const outer = byLevel ? levels : models, inner = byLevel ? models : levels;
-  const many = inner.length > 4;          // columns stand closer when a group has many of them
-  const L = 140, T = 12, plotH = 200, slot = many ? 44 : 50, pad = many ? 22 : 30, barW = many ? 26 : 30;
-  // With many models the groups do not fit side by side: they go on as many rows as the width needs, each row
-  // a chart of its own with the same axis, instead of one chart shrunk until its labels run together.
-  const groupW = inner.length * slot + pad;
-  const perRow = Math.max(1, Math.min(outer.length, Math.floor(((el.clientWidth || 1100) - L) / groupW)));
-  const rowH = T + plotH + 122, W = L + groupW * perRow, H = rowH * Math.ceil(outer.length / perRow);
+  const shown = ["dated", "closed"].filter(a => arms.includes(a));      // the rows of numbers, top to bottom
+  const one = groups.length === 1, many = models.length > 4;
+  const L = 140, T = 12, plotH = one ? 220 : 180, slot = one ? 64 : many ? 44 : 50, pad = many ? 22 : 30, barW = one ? 36 : many ? 26 : 30;
+  const numY = i => 58 + 19 * i, titleY = numY(shown.length - 1) + 27;
+  // The groups go on as many rows as the width needs, each row a chart of its own with the same axis.
+  const groupW = models.length * slot + pad;
+  const fit = Math.max(1, Math.min(groups.length, Math.floor(((el.clientWidth || 1100) - L) / groupW)));
+  const perRow = Math.ceil(groups.length / Math.ceil(groups.length / fit));     // rows of equal length: 2 + 2, not 3 + 1
+  const rowH = T + plotH + titleY + 18, W = L + groupW * perRow, H = rowH * Math.ceil(groups.length / perRow);
   const rowOf = i => Math.floor(i / perRow), baseOf = k => k * rowH + T + plotH;
   const y = (v, k) => k * rowH + T + plotH * (1 - v);
-  // a column from v0 up to v1, rounded at the top
   const part = (x, v0, v1, fill, round, k) => {
     const bottom = y(v0, k) - (v0 > 0 ? 2 : 0), top = y(v1, k), h = bottom - top, r = round ? Math.min(4, h, barW / 2) : 0;
     return h >= 1 ? `<path d="M${x},${bottom} V${top + r} Q${x},${top} ${x + r},${top} H${x + barW - r} Q${x + barW},${top} ${x + barW},${top + r} V${bottom} Z" fill="${fill}"/>` : "";
@@ -638,52 +665,64 @@ function drawLevelBars() {
     if (st.n < lv.n) short.push(`${mlabel(m)} · ${lv.name} · ${alabel(arm)} — ${st.n} из ${lv.n}`);
     return Math.round(st.v * 100) + (st.n < lv.n ? "*" : "");
   };
-  let s = `<svg viewBox="0 0 ${W} ${H}" style="max-width:${W}px;min-width:${Math.min(W, 900)}px" role="img" aria-label="Доля решённых загадок по категориям и моделям, без интернета и с интернетом">`;
-  for (let k = 0; k * perRow < outer.length; k++) {
-    const base = baseOf(k), right = L + groupW * Math.min(perRow, outer.length - k * perRow);
+  let s = `<svg viewBox="0 0 ${W} ${H}" style="max-width:${W}px;min-width:${Math.min(W, 900)}px" role="img" aria-label="Доля решённых загадок по моделям">`;
+  for (let k = 0; k * perRow < groups.length; k++) {
+    const base = baseOf(k), right = L + groupW * Math.min(perRow, groups.length - k * perRow);
     for (const g of [0, .25, .5, .75, 1]) {
       s += `<line x1="${L}" x2="${right}" y1="${y(g, k)}" y2="${y(g, k)}" stroke="var(${g ? "--grid" : "--axis"})"/>`;
       s += `<text x="${L - 10}" y="${y(g, k) + 4}" text-anchor="end">${g * 100}%</text>`;
     }
-    s += `<rect x="0" y="${base + 40}" width="${right}" height="44" rx="6" fill="var(--wash)"/>`;
-    [["dated", 58], ["closed", 77]].forEach(([arm, dy]) => {
-      s += `<text x="10" y="${base + dy}">${esc(alabel(arm))}, %</text>`;
-    });
+    s += `<rect x="0" y="${base + 40}" width="${right}" height="${19 * shown.length + 6}" rx="6" fill="var(--wash)"/>`;
+    shown.forEach((arm, i) => { s += `<text x="10" y="${base + numY(i)}">${esc(alabel(arm))}, %</text>`; });
   }
-  outer.forEach((o, i) => {
+  groups.forEach((lv, i) => {
     const k = rowOf(i), base = baseOf(k), gx = L + (i % perRow) * groupW + pad / 2;
-    inner.forEach((n, j) => {
-      const m = byLevel ? n : o, lv = byLevel ? o : n;
-      const off = share(m, lv, "closed"), on = share(m, lv, "dated");
+    models.forEach((m, j) => {
+      const st = Object.fromEntries(shown.map(a => [a, share(m, lv, a)])), off = st.closed, on = st.dated;
       const cx = gx + j * slot + slot / 2, x = cx - barW / 2;
-      const tipHtml = `<b>${esc(mlabel(m))} · ${esc(lv.name)}</b><br>${line("dated", on)}<br>${line("closed", off)}`;
+      const tipHtml = `<b>${esc(mlabel(m))} · ${esc(lv.name)}</b>` + shown.map(a => `<br>${line(a, st[a])}`).join("");
       s += `<g data-tip="${esc(tipHtml)}"><rect x="${cx - slot / 2}" y="${T}" width="${slot}" height="${H - T}" fill="transparent"/>`;
       if (off) s += part(x, 0, off.v, "var(--net-off)", true, k);
-      // what the model solved with the web is a mark across the column at that height, not a column of its own
       if (on) s += `<rect x="${x - 4}" y="${y(on.v, k) - 2.5}" width="${barW + 8}" height="5" rx="2.5" fill="var(--net-on)" stroke="var(--surface)" stroke-width="1.5"/>`;
       // a model is named in two lines, "Astra" over "GPT-6.2": the full name does not fit a column
-      s += `<text x="${cx}" y="${base + 17}" text-anchor="middle" style="fill:var(--ink)">${esc(byLevel ? mname(n) : n.short)}</text>` +
-           (byLevel && mseries(n) ? `<text x="${cx}" y="${base + 31}" text-anchor="middle" style="font-size:9.5px">${esc(mseries(n))}</text>` : "") +
-           `<text class="val" x="${cx}" y="${base + 58}" text-anchor="middle">${num(on, m, lv, "dated")}</text>` +
-           `<text class="val" x="${cx}" y="${base + 77}" text-anchor="middle">${num(off, m, lv, "closed")}</text></g>`;
+      s += `<text x="${cx}" y="${base + 17}" text-anchor="middle" style="fill:var(--ink)">${esc(mname(m))}</text>` +
+           (mseries(m) ? `<text x="${cx}" y="${base + 31}" text-anchor="middle" style="font-size:9.5px">${esc(mseries(m))}</text>` : "") +
+           shown.map((a, r) => `<text class="val" x="${cx}" y="${base + numY(r)}" text-anchor="middle">${num(st[a], m, lv, a)}</text>`).join("") + `</g>`;
     });
-    if (i % perRow) s += `<line x1="${gx - pad / 2}" x2="${gx - pad / 2}" y1="${base + 6}" y2="${base + 108}" stroke="var(--grid)"/>`;
-    s += `<text x="${gx + (groupW - pad) / 2}" y="${base + 104}" text-anchor="middle" style="fill:var(--ink);font-size:13px;font-weight:600">${esc(byLevel ? o.name : mlabel(o))}` +
-         (byLevel ? `<tspan style="fill:var(--ink-2);font-size:12px;font-weight:400"> · ${o.n}</tspan>` : "") + `</text>`;
+    if (i % perRow) s += `<line x1="${gx - pad / 2}" x2="${gx - pad / 2}" y1="${base + 6}" y2="${base + titleY + 4}" stroke="var(--grid)"/>`;
+    s += `<text x="${gx + (groupW - pad) / 2}" y="${base + titleY}" text-anchor="middle" style="fill:var(--ink);font-size:13px;font-weight:600">${esc(lv.name)}` +
+         `<tspan style="fill:var(--ink-2);font-size:12px;font-weight:400"> · ${riddles(lv.n)}</tspan></text>`;
   });
   el.innerHTML = s + "</svg>"; bindTips(el);
-  const webbed = R.some(r => r.arm === "dated" && scored(r));
-  document.getElementById("bars-legend").innerHTML =
-    `<span><i style="background:var(--net-off)"></i>${esc(alabel("closed"))} — столбик</span>` +
-    (webbed ? `<span><i class="mark" style="background:var(--net-on)"></i>${esc(alabel("dated"))} — отметка на уровне доли</span>` : "") +
-    (byLevel ? `<span>число после названия группы — сколько в ней загадок</span>` : "");
   if (short.length) {
     note.hidden = false;
     note.textContent = "* Доля посчитана не по всем загадкам группы: решения, оборванные сбоем инфраструктуры или лимитом подписки, " +
       "в знаменатель не входят. " + short.join("; ") + ".";
   }
 }
-document.querySelectorAll("#bars-group button").forEach(b => b.onclick = () => { barGroup = b.dataset.group; drawLevelBars(); });
+function drawLevelBars() {
+  const R = rows(), models = ranked(R);
+  document.getElementById("bars-title").textContent = `Решено загадок ${alabel("closed")}, %`;
+  document.getElementById("bars-sub").hidden = true;
+  document.getElementById("bars-legend").hidden = true;
+  levelChart("bars", R, models, [{name: "Все загадки", has: () => true}], ["closed"]);
+  document.getElementById("levels-card").hidden = !LEVELS.length;
+  if (!LEVELS.length) return;
+  const pics = document.getElementById("pics");
+  pics.hidden = !picTasks;
+  pics.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", (b.dataset.pics === "with") === withPics));
+  const keep = t => withPics || !hasPics(t);
+  document.getElementById("levels-sub").textContent = S.levels.length ? `Категория загадки — самая лёгкая из ${S.levels.join(", ")}, ` +
+    "в маршруте которой она есть, поэтому группы не пересекаются." : "";
+  const arms = withPics ? ["closed"] : ["closed", "dated"];
+  const groups = LEVELS.map(k => ({name: lname(k), has: t => t.level === k && keep(t)}));
+  levelChart("levels", R.filter(r => keep(TASKS[r.task])), models, groups, arms);
+  const webbed = arms.includes("dated") && R.some(r => r.arm === "dated" && scored(r));
+  document.getElementById("levels-legend").innerHTML =
+    `<span><i style="background:var(--net-off)"></i>${esc(alabel("closed"))} — столбик</span>` +
+    (webbed ? `<span><i class="mark" style="background:var(--net-on)"></i>${esc(alabel("dated"))} — отметка на уровне доли</span>` : "");
+}
+document.querySelectorAll("#pics button").forEach(b => b.onclick = () => { withPics = b.dataset.pics === "with"; drawLevelBars(); });
 let barsWidth = 0;                         // the rows of the chart depend on the width: draw again when it changes
 addEventListener("resize", () => {
   const w = document.getElementById("bars").clientWidth;
@@ -851,6 +890,17 @@ function gotoTask(id) {
 }
 
 // ---------- table ----------
+const picsHtml = t => hasPics(t) ? `<div class="pics">${t.pictures.map((p, i) =>
+  `<img src="${p}" loading="lazy" data-task="${esc(t.id)}" data-n="${i}" alt="Картинка к загадке ${esc(t.id)}">`).join("")}</div>` : "";
+const bindPics = root => root.querySelectorAll(".pics img").forEach(img => img.onclick = () => openPic(img.dataset.task, +img.dataset.n));
+function openPic(id, n) {
+  const t = TASKS[id] || {};
+  document.getElementById("dlg-title").innerHTML = `<h2>${esc(id)} · картинка${t.pictures.length > 1 ? ` ${n + 1} из ${t.pictures.length}` : ""}</h2>`;
+  document.getElementById("dlg-body").innerHTML = `<img class="full" src="${t.pictures[n]}" alt="Картинка к загадке ${esc(id)}">` +
+    `<div class="pre" style="margin-top:12px">${esc(t.text || "")}</div>`;
+  if (!dlg.open) dlg.showModal();
+  dlg.querySelector(".dlg-body").scrollTop = 0;
+}
 function drawTable() {
   const R = rows(), el = document.getElementById("tasks");
   const models = ranked(R);
@@ -872,7 +922,7 @@ function drawTable() {
   for (const t of tasks) {
     h += `<tr data-task="${esc(t.id)}"><td class="cp">${esc(t.id)}</td>` +
          (LEVELS.length ? `<td class="lvl${t.level ? "" : " muted"}" title="${esc(lname(t.level ?? null) + ". Маршруты: " + ((t.routes || []).join(", ") || "—"))}">${esc((dense ? lshort : lname)(t.level ?? null))}</td>` : "") +
-         `<td class="text"><div class="clamp">${esc(t.text || "—")}</div>${t.question ? `<div class="q">На месте: ${esc(t.question)}</div>` : ""}</td>` +
+         `<td class="text"><div class="clamp">${esc(t.text || "—")}</div>${t.question ? `<div class="q">На месте: ${esc(t.question)}</div>` : ""}${picsHtml(t)}</td>` +
          `<td class="num"><span class="bar" style="width:${Math.round((t.human || 0) * 40)}px"></span>${pct(t.human)}` +
          `${t.teams ? `<div class="muted">${t.taken}/${t.teams}</div>` : ""}</td>`;
     for (const m of models) armsOf[m].forEach((a, i) => {
@@ -886,6 +936,7 @@ function drawTable() {
   }
   el.innerHTML = h + "</tbody>";
   el.querySelectorAll(".clamp").forEach(c => c.onclick = () => c.classList.toggle("open"));
+  bindPics(el);
   el.querySelectorAll(".mark").forEach(b => b.onclick = () => { hideTip(); openCard(D.results[+b.dataset.i]); });
   document.getElementById("sort-human").onclick = () => { sortBy = sortBy === "human" ? "id" : "human"; drawTable(); };
   if (LEVELS.length) document.getElementById("sort-level").onclick = () => { sortBy = sortBy === "level" ? "id" : "level"; drawTable(); };
@@ -922,7 +973,7 @@ function openCard(r) {
   const searches = r.web.filter(c => c.kind === "search").reduce((s, c) => s + c.items.length, 0);
   const reads = r.web.filter(c => c.kind === "read").reduce((s, c) => s + c.items.length, 0);
   document.getElementById("dlg-body").innerHTML =
-    `<h3>Задание</h3><div class="pre">${esc(t.text || "—")}</div>` +
+    `<h3>Задание</h3><div class="pre">${esc(t.text || "—")}</div>${picsHtml(t)}` +
     (t.question ? `<p class="muted">Вопрос на месте: ${esc(t.question)}</p>` : "") +
     `<p class="muted">Команд взяли: ${pct(t.human)}${t.teams ? ` (${t.taken} из ${t.teams})` : ""}` +
     (LEVELS.length ? ` · категория: ${esc(lname(t.level ?? null))}` : "") + `</p>` +
@@ -939,6 +990,7 @@ function openCard(r) {
     `<h3>Затраты</h3><div class="stats"><span>время: ${r.seconds != null ? Math.round(r.seconds) + " с" : "—"}</span>` +
     `<span>выходных токенов: ${r.output_tokens ?? "—"}</span>` +
     (r.withheld != null ? `<span>скрыто фильтром утечек: ${r.withheld}</span>` : "") + `<span>статус: ${esc(r.status)}</span></div>`;
+  bindPics(document.getElementById("dlg-body"));
   dlg.showModal(); dlg.querySelector(".dlg-body").scrollTop = 0;
 }
 
