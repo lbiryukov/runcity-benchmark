@@ -470,7 +470,8 @@ details summary { cursor: pointer; color: var(--accent); }
   </section>
 
   <section class="card">
-    <h2 id="bars-title">Решено загадок, %</h2>
+    <div class="row"><h2 id="bars-title">Решено загадок, %</h2><div class="seg" id="all-pics" role="group" aria-label="Загадки с картинками" hidden>
+      <button data-pics="with">Включая загадки с картинками</button><button data-pics="without">Без загадок с картинками</button></div></div>
     <p class="sub" id="bars-sub">Доля загадок, где судья признал место верным (correct), по модели и режиму. Сбои инфраструктуры и
       ответы без вердикта в знаменатель не входят. В фильтре по играм у каждой модели, ветки и загадки берётся
       решение из последнего прогона; в фильтре по прогонам решения выбранных прогонов складываются. Модели стоят по
@@ -682,6 +683,7 @@ function bindTips(root) {
 const hasPics = t => !!(t && t.pictures && t.pictures.length);
 const picTasks = D.tasks.filter(hasPics).length;
 let withPics = true;
+let allWithPics = true;     // the chart of every riddle
 function levelChart(id, R, models, groups, arms) {
   const el = document.getElementById(id), note = document.getElementById(id + "-note");
   groups.forEach(lv => { lv.n = D.tasks.filter(lv.has).length; });
@@ -752,10 +754,22 @@ function levelChart(id, R, models, groups, arms) {
 }
 function drawLevelBars() {
   const R = rows(), models = ranked(R);
-  document.getElementById("bars-title").textContent = `Решено загадок ${alabel("closed")}, %`;
+  // every riddle: with the picture riddles only the share without the web (they were run without it alone);
+  // without them the share with the web is a mark across the column, as in the charts by category
+  const allPics = document.getElementById("all-pics");
+  allPics.hidden = !picTasks;
+  allPics.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", (b.dataset.pics === "with") === allWithPics));
+  const allArms = allWithPics ? ["closed"] : ["closed", "dated"];
+  const allKeep = t => allWithPics || !hasPics(t);
+  document.getElementById("bars-title").textContent = allWithPics ? `Решено загадок ${alabel("closed")}, %` : "Решено загадок, %";
   document.getElementById("bars-sub").hidden = true;
-  document.getElementById("bars-legend").hidden = true;
-  levelChart("bars", R, models, [{name: "Все загадки", has: () => true}], ["closed"]);
+  const allWebbed = allArms.includes("dated") && R.some(r => r.arm === "dated" && scored(r));
+  const legend = document.getElementById("bars-legend");
+  legend.hidden = !allWebbed;
+  legend.innerHTML = `<span><i style="background:var(--net-off)"></i>${esc(alabel("closed"))} — столбик</span>` +
+    `<span><i class="mark" style="background:var(--net-on)"></i>${esc(alabel("dated"))} — отметка на уровне доли</span>`;
+  levelChart("bars", R.filter(r => allKeep(TASKS[r.task])), models,
+             [{name: allWithPics ? "Все загадки" : "Все загадки без картинок", has: allKeep}], allArms);
   document.getElementById("levels-card").hidden = !LEVELS.length;
   if (!LEVELS.length) return;
   const pics = document.getElementById("pics");
@@ -772,6 +786,7 @@ function drawLevelBars() {
     `<span><i style="background:var(--net-off)"></i>${esc(alabel("closed"))} — столбик</span>` +
     (webbed ? `<span><i class="mark" style="background:var(--net-on)"></i>${esc(alabel("dated"))} — отметка на уровне доли</span>` : "");
 }
+document.querySelectorAll("#all-pics button").forEach(b => b.onclick = () => { allWithPics = b.dataset.pics === "with"; drawLevelBars(); });
 document.querySelectorAll("#pics button").forEach(b => b.onclick = () => { withPics = b.dataset.pics === "with"; drawLevelBars(); });
 let barsWidth = 0;                         // the rows of the chart depend on the width: draw again when it changes
 addEventListener("resize", () => {

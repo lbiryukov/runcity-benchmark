@@ -37,7 +37,8 @@ built from the same `runs.txt` with `--game 2026`. It has no filter (the newest 
 riddle is taken) and no `live` arm; `closed` and `dated` are named «без интернета» and «с интернетом». Every
 riddle carries a category: the easiest of Sphinx Light, Middle and Pro whose route has it (`LEVELS` in
 `html_report.py`, by the route slugs of `data/tasks/2026.jsonl`), or «Другие категории» when it is on none of
-them. The first chart is every riddle without the web: one column per model. The second block is a chart per
+them. The first chart is every riddle: one column per model, with the same switch as the charts by category (with the
+picture riddles: the share without the web alone; without them: the share with the web as a mark too). The second block is a chart per
 category (Light, Middle, Pro, «Другие категории», two in a row) with a switch: including the riddles that have a
 picture, or without them. The share with the web (a mark across the column at its height, `--net-on`, with its
 row of numbers under the axis) is shown only without the picture riddles, which were run without the web alone.
