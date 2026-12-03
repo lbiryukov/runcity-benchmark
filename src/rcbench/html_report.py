@@ -30,6 +30,9 @@ ARM_ORDER = ["closed", "snapshot", "dated", "live"]
 # A game's categories that grade its riddles, easiest first: (route slug on runcity.org, name on the page).
 # A riddle is given the easiest of them it is on, so the groups do not overlap.
 LEVELS = {"2026": [("sphynx-light", "Sphinx Light"), ("sphynx-middle", "Sphinx Middle"), ("sphynx-pro", "Sphinx Pro")]}
+# Names of the riddle categories whose teams' results the page of one game compares with the models.
+ROUTE_NAMES = {"sphynx-light": "Сфинкс-Лайт", "sphynx-middle": "Сфинкс-Мидл", "sphynx-pro": "Сфинкс-Про",
+               "bronevik-pro": "Броневик-Про", "lion-extra": "Лев-Экстра"}
 # A riddle's pictures go into the page of one game scaled down, so the page stays small enough to send by mail.
 THUMB_SIDE = 720
 THUMB_QUALITY = 72
@@ -179,10 +182,35 @@ def _single(game: str, tasks: dict, tasks_file: Path, home: Path = Path(".")) ->
         if stored:
             task["pictures"] = [_thumbnail(home / p["file"]) for p in stored]
     first = next(iter(known.values()), None)
+    teams = _teams(game, tasks, home)
     title = first.event_title if first else game
     if first and first.city and first.city.lower() not in title.lower():
         title = f"{title}, {first.city}"
-    return {"game": game, "title": title, "levels": [name for _, name in names]}
+    out = {"game": game, "title": title, "levels": [name for _, name in names]}
+    if teams:
+        out["teams"] = teams
+    return out
+
+
+def _teams(game: str, tasks: dict, home: Path) -> list[dict]:
+    """The teams in the standings of the game's riddle categories (`rcbench teams`), each with the riddles of the
+    page it was not credited with: [{route, name, tasks: [riddle ids on the route], teams: [...]}], or []."""
+    path = home / "data" / "teams" / f"{game}.json"
+    if not path.is_file():
+        return []
+    order = list(ROUTE_NAMES)
+    out = []
+    for route, teams in sorted(json.loads(path.read_text(encoding="utf-8")).items(),
+                               key=lambda kv: (order.index(kv[0]) if kv[0] in order else 99, kv[0])):
+        on = [t["id"] for t in tasks.values() if route in t.get("routes", [])]
+        ranked = [t for t in teams if t.get("place") is not None]
+        if not on or not ranked:
+            continue
+        out.append({"route": route, "name": ROUTE_NAMES.get(route, route), "tasks": sorted(on, key=_cp_order),
+                    "teams": [{"team": t["team"], "place": t["place"], "members": t.get("members"),
+                               "missed": [f"{game}/cp{cp}" for cp in t.get("missed", []) + t.get("missed_bonus", [])]}
+                              for t in ranked]})
+    return out
 
 
 def collect(run_dirs: list[Path], game: str | None = None, tasks_dir: Path = Path("data/tasks"),
@@ -256,8 +284,9 @@ def render(data: dict) -> str:
     return TEMPLATE.replace("/*DATA*/", payload)
 
 
-def build(run_dirs: list[Path], out: Path, game: str | None = None, tasks_dir: Path = Path("data/tasks")) -> dict:
-    data = collect(run_dirs, game, tasks_dir)
+def build(run_dirs: list[Path], out: Path, game: str | None = None, tasks_dir: Path = Path("data/tasks"),
+          home: Path = Path(".")) -> dict:
+    data = collect(run_dirs, game, tasks_dir, home)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(render(data), encoding="utf-8")
     return data
@@ -363,6 +392,10 @@ td.text .q { color: var(--ink-2); font-size: 12px; margin-top: 4px; }
 .pics { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
 .pics img { max-height: 120px; max-width: 220px; border-radius: 6px; border: 1px solid var(--grid); cursor: zoom-in; background: #fff; }
 .dlg-body .pics img { max-height: 360px; max-width: 100%; }
+.route { margin-top: 18px; }
+.route h3 { font-size: 15px; margin: 0 0 4px; }
+ul.beat { margin: 4px 0 0; padding-left: 20px; font-size: 13.5px; }
+p.total { font-size: 14px; margin: 8px 0 0; }
 img.full { display: block; max-width: 100%; margin: 0 auto; border-radius: 6px; background: #fff; }
 td.cp { white-space: nowrap; color: var(--ink-2); }
 td.lvl { white-space: nowrap; }
@@ -449,6 +482,17 @@ details summary { cursor: pointer; color: var(--accent); }
     <div class="legend" id="levels-legend"></div>
     <div class="tablewrap" id="levels"></div>
     <p class="sub note" id="levels-note" hidden></p>
+  </section>
+
+  <section class="card" id="people-card" hidden>
+    <div class="row"><h2>Модели среди команд</h2><div class="seg" id="people-pics" role="group" aria-label="Загадки с картинками">
+      <button data-pics="with">Включая загадки с картинками</button><button data-pics="without">Без загадок с картинками</button></div></div>
+    <p class="sub">Категории, где все КП — загадки. Точка — команда из зачёта, по доле загадок маршрута, которые ей засчитали
+      (основные КП и бонусы); модели — на тех же загадках. «Все модели вместе» — загадка засчитана, если её решила хотя бы
+      одна модель. Команда могла не взять КП, потому что не успела, а не потому, что не разгадала.</p>
+    <div class="legend" id="people-legend"></div>
+    <div id="people-total"></div>
+    <div id="people"></div>
   </section>
 
   <section class="card">
@@ -889,6 +933,123 @@ function gotoTask(id) {
   tr.classList.add("hl"); tr.scrollIntoView({behavior: "smooth", block: "center"});
 }
 
+// ---------- chart: the models among the teams ----------
+let peopleWithPics = false;
+const teamsWord = n => { const a = n % 10, b = n % 100;
+  return n + " " + (a === 1 && b !== 11 ? "команда" : a >= 2 && a <= 4 && (b < 12 || b > 14) ? "команды" : "команд"); };
+const peopleWord = n => { const a = n % 10, b = n % 100;
+  return n + " " + (a >= 2 && a <= 4 && (b < 12 || b > 14) ? "человека" : "человек"); };
+function drawPeople() {
+  const card = document.getElementById("people-card");
+  if (!S || !S.teams || !S.teams.length) { card.hidden = true; return; }
+  card.hidden = false;
+  const pics = document.getElementById("people-pics");
+  pics.hidden = !picTasks;
+  pics.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", (b.dataset.pics === "with") === peopleWithPics));
+  const R = rows(), models = ranked(R);
+  const arms = peopleWithPics ? ["closed"] : ["closed", "dated"];
+  const keep = id => peopleWithPics || !hasPics(TASKS[id]);
+  const totals = {teams: 0, people: 0};
+  const beat = {};             // per arm: teams and people better than the best model, and than all the models together
+  arms.forEach(a => { beat[a] = {best: [0, 0], all: [0, 0]}; });
+  let html = "";
+  for (const route of S.teams) {
+    const set = route.tasks.filter(keep), n = set.length, inSet = new Set(set);
+    if (!n) continue;
+    const teams = route.teams.map(t => ({...t, v: (n - t.missed.filter(id => inSet.has(id)).length) / n}));
+    const marks = [];         // {arm, label, v, kind}
+    for (const a of arms) {
+      const sub = R.filter(r => r.arm === a && inSet.has(r.task));
+      const ms = models.map(m => {
+        const mine = sub.filter(r => r.model === m && scored(r));
+        return mine.length ? {m, v: mine.filter(r => r.outcome === "correct").length / mine.length, ok: mine.filter(r => r.outcome === "correct").length, n: mine.length} : null;
+      }).filter(Boolean);
+      if (!ms.length) continue;
+      const solved = new Set(sub.filter(r => r.outcome === "correct").map(r => r.task));
+      // models with the same share share one mark: "Sonnet, Opus, Fable"
+      const same = {};
+      ms.forEach(x => (same[x.ok + "/" + x.n] = same[x.ok + "/" + x.n] || []).push(x));
+      Object.values(same).forEach(g => marks.push({arm: a, label: g.map(x => mname(x.m)).join(", "),
+        full: g.map(x => mlabel(x.m)).join(", "), v: g[0].v, tip: `${g[0].ok} из ${g[0].n}`}));
+      const best = ms.reduce((p, x) => x.v > p.v ? x : p);
+      const all = {v: solved.size / n};
+      marks.push({arm: a, label: "все вместе", full: "Все модели вместе", v: all.v, tip: `${solved.size} из ${n}`, all: true});
+      const better = lim => teams.filter(t => t.v > lim + 1e-9);
+      const bb = better(best.v), ba = better(all.v);
+      beat[a].best[0] += bb.length; beat[a].best[1] += bb.reduce((s, t) => s + (t.members || 0), 0);
+      beat[a].all[0] += ba.length; beat[a].all[1] += ba.reduce((s, t) => s + (t.members || 0), 0);
+      route["_" + a] = {best, all, bb, ba};
+    }
+    const people = teams.reduce((s, t) => s + (t.members || 0), 0);
+    totals.teams += teams.length; totals.people += people;
+    // the chart: teams as a swarm above the axis, the models' marks under it, a row per arm
+    const W = 1000, L = 20, Rr = 20, plotW = W - L - Rr, x = v => L + plotW * v, r = 4.5, step = 2 * r + 1;
+    const stacks = {};
+    teams.forEach(t => { const k = Math.round(t.v * n); (stacks[k] = stacks[k] || []).push(t); });
+    const tall = Math.max(...Object.values(stacks).map(a => a.length));
+    const swarmH = tall * step + 8, axisY = 14 + swarmH;
+    // labels of the marks go on lanes so they do not run into each other
+    const laneOf = {}, lanes = {};
+    marks.sort((a, b) => a.v - b.v).forEach(mk => {
+      const w = mk.label.length * 6.6 + 14, x0 = x(mk.v) - w / 2;
+      const used = lanes[mk.arm] = lanes[mk.arm] || [];
+      let lane = 0;
+      while ((used[lane] || []).some(([a, b]) => x0 < b && x0 + w > a)) lane++;
+      (used[lane] = used[lane] || []).push([x0, x0 + w]);
+      laneOf[marks.indexOf(mk)] = lane;
+      mk.lane = lane;
+    });
+    const laneH = 30, armTop = {}; let yy = axisY + 26;
+    arms.forEach(a => { armTop[a] = yy; yy += Math.max(1, (lanes[a] || []).length) * laneH + 10; });
+    const H = yy + 4;
+    let s = `<svg viewBox="0 0 ${W} ${H}" style="width:100%;max-width:${W}px;min-width:640px" role="img" aria-label="Команды и модели: ${esc(route.name)}">`;
+    for (const g of [0, .25, .5, .75, 1]) {
+      s += `<line x1="${x(g)}" x2="${x(g)}" y1="8" y2="${H - 4}" stroke="var(--grid)"/>` +
+           `<text x="${x(g)}" y="${axisY + 16}" text-anchor="middle">${g * 100}%</text>`;
+    }
+    s += `<line x1="${L}" x2="${W - Rr}" y1="${axisY}" y2="${axisY}" stroke="var(--axis)"/>`;
+    Object.entries(stacks).forEach(([k, list]) => {
+      list.sort((a, b) => a.place - b.place).forEach((t, i) => {
+        const tip = `<b>Команда ${esc(t.team)}</b> · место ${t.place}<br>засчитано ${Math.round(t.v * n)} из ${n} (${pct(t.v)})` +
+                    (t.members ? `<br>${peopleWord(t.members)}` : "");
+        s += `<circle cx="${x(+k / n)}" cy="${axisY - r - 2 - i * step}" r="${r}" fill="var(--ink-2)" fill-opacity=".55" data-tip="${esc(tip)}"/>`;
+      });
+    });
+    arms.forEach(a => {
+      const top = armTop[a];
+      s += `<rect x="${L}" y="${top - 4}" width="${plotW}" height="${Math.max(1, (lanes[a] || []).length) * laneH + 4}" rx="6" fill="var(--wash)"/>`;
+      s += `<text x="${L + 6}" y="${top + 9}" style="font-size:11px">${esc(alabel(a))}</text>`;
+    });
+    marks.forEach(mk => {
+      const cy = armTop[mk.arm] + mk.lane * laneH + 9, cx = x(mk.v), col = mk.arm === "closed" ? "var(--net-off)" : "var(--net-on)";
+      const tip = `<b>${esc(mk.full)} · ${esc(alabel(mk.arm))}</b><br>${mk.tip} (${pct(mk.v)})`;
+      s += `<g data-tip="${esc(tip)}"><line x1="${cx}" x2="${cx}" y1="${axisY}" y2="${cy}" stroke="${col}" stroke-opacity=".35"/>` +
+           (mk.all ? `<path d="M${cx},${cy - 6} L${cx + 6},${cy + 5} L${cx - 6},${cy + 5} Z" fill="${col}" stroke="var(--surface)"/>`
+                   : `<circle cx="${cx}" cy="${cy}" r="5.5" fill="${col}" stroke="var(--surface)" stroke-width="1.5"/>`) +
+           `<text x="${cx}" y="${cy + 19}" text-anchor="middle" style="fill:var(--ink);font-size:11px${mk.all ? ";font-weight:600" : ""}">${esc(mk.label)}</text></g>`;
+    });
+    s += "</svg>";
+    const lines = arms.filter(a => route["_" + a]).map(a => {
+      const q = route["_" + a];
+      return `<li>${esc(alabel(a))}: лучше лучшей модели (${esc(mlabel(q.best.m))}, ${pct(q.best.v)}) — <b>${teamsWord(q.bb.length)}</b>` +
+             ` (${peopleWord(q.bb.reduce((s, t) => s + (t.members || 0), 0))}); лучше всех моделей вместе (${pct(q.all.v)}) — ` +
+             `<b>${teamsWord(q.ba.length)}</b> (${peopleWord(q.ba.reduce((s, t) => s + (t.members || 0), 0))})</li>`;
+    }).join("");
+    html += `<div class="route"><h3>${esc(route.name)} <span class="muted">· ${riddles(n)} · ${teamsWord(teams.length)}, ${peopleWord(people)}</span></h3>` +
+            `<div class="tablewrap">${s}</div><ul class="beat">${lines}</ul></div>`;
+  }
+  const el = document.getElementById("people");
+  el.innerHTML = html; bindTips(el);
+  document.getElementById("people-total").innerHTML = `<p class="total">Всего в зачёте этих категорий — ${teamsWord(totals.teams)}, ${peopleWord(totals.people)}. ` +
+    arms.map(a => `${esc(alabel(a)).replace(/^./, c => c.toUpperCase())}: лучше лучшей модели своей категории — <b>${teamsWord(beat[a].best[0])}</b> (${peopleWord(beat[a].best[1])}), ` +
+      `лучше всех моделей вместе — <b>${teamsWord(beat[a].all[0])}</b> (${peopleWord(beat[a].all[1])}).`).join(" ") + `</p>`;
+  document.getElementById("people-legend").innerHTML =
+    `<span><i style="background:var(--ink-2);opacity:.55;border-radius:50%"></i>команда</span>` +
+    arms.map(a => `<span><i style="background:${a === "closed" ? "var(--net-off)" : "var(--net-on)"};border-radius:50%"></i>модель ${esc(alabel(a))}</span>`).join("") +
+    `<span>▲ все модели вместе</span>`;
+}
+document.querySelectorAll("#people-pics button").forEach(b => b.onclick = () => { peopleWithPics = b.dataset.pics === "with"; drawPeople(); });
+
 // ---------- table ----------
 const picsHtml = t => hasPics(t) ? `<div class="pics">${t.pictures.map((p, i) =>
   `<img src="${p}" loading="lazy" data-task="${esc(t.id)}" data-n="${i}" alt="Картинка к загадке ${esc(t.id)}">`).join("")}</div>` : "";
@@ -1005,7 +1166,7 @@ function refresh() {
                                 : `Прогонов выбрано: ${selRuns.size} из ${D.runs.length}`;
   document.getElementById("summary").textContent =
     `${what} · прогонов в расчёте: ${new Set(R.map(r => r.run)).size} · загадок: ${new Set(R.map(r => r.task)).size} · решений: ${R.length}`;
-  drawBars(); drawHeatArms(); drawHeat(); drawTable(); drawCanary();
+  drawBars(); drawPeople(); drawHeatArms(); drawHeat(); drawTable(); drawCanary();
 }
 drawRuns(); refresh();
 })();

@@ -38,3 +38,29 @@ STATS = """<table class="team-list"><tr><th>КП</th><th>Все</th><th><a href=
 
 def test_team_statistics():
     assert parse_stats(STATS) == {"700": (69, 74), "701": (9, 28)}
+
+
+RESULTS = """<table class="team-list result">
+<tr class="small"><th>Место</th></tr>
+<tr class="team-list-item" id="P1"><td class="place"><span class="place">1</span></td><td class="quant format-num"><a>3</a></td></tr>
+<tr class="result-details"><td><div class="players"><div class="newline"><a>A</a></div><div class="newline"><a>B</a></div></div></td>
+<td><span class="string" data-id="events.result.all_cps_taken">Все КП взяты.</span></td></tr>
+<tr class="team-list-item" id="P2"><td class="place"><span class="place">2</span></td><td class="quant format-num"><a>2</a></td></tr>
+<tr class="result-details"><td><div class="players"><div class="newline"><a>C</a></div></div></td>
+<td><div class="incorrect-cps"><h4><span class="string" data-id="events.result.incorrect_cps">Невзятые КП</span></h4>
+<ul><li><strong class="cp-num"><a href="/ru/events/2026/routes/cp702/"> 702 </a></strong>
+<a class="incorrect-cp-expander"><span class="string" data-id="events.result.correct_answer">Правильный ответ</span></a> ключ</li></ul></div>
+<div class="incorrect-cps"><h4><span class="string" data-id="events.result.incorrect_bonuses">Невзятые бонусы</span></h4>
+<ul><li><strong class="cp-num"><a> 714 </a></strong></li></ul></div></td></tr>
+<tr class="team-list-item" id="M3"><td class="place"><span class="place">Вне зачета</span></td><td class="quant format-num"><a>1</a></td></tr>
+</table>"""
+
+
+def test_parse_results_keeps_numbers_not_names_or_answers():
+    from rcbench.scrape import parse_results
+    teams = parse_results(RESULTS)
+    assert teams == [
+        {"team": "P1", "place": 1, "taken": 3, "members": 2, "missed": [], "missed_bonus": []},
+        {"team": "P2", "place": 2, "taken": 2, "members": 1, "missed": ["702"], "missed_bonus": ["714"]},
+        {"team": "M3", "place": None, "taken": 1, "members": None, "missed": [], "missed_bonus": []}]
+    assert "ключ" not in str(teams) and "A" not in {t["team"] for t in teams}

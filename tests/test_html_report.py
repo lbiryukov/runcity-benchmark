@@ -100,13 +100,13 @@ def test_one_game_page_grades_riddles_by_the_easiest_category_and_drops_live(tmp
     spb = _run(tmp_path, "r1", "sonnet", [_row("sonnet", arm, f"2026/cp{n}", "correct")
                                          for n in (1, 2, 3, 4) for arm in ("closed", "dated", "live")])
     other = _run(tmp_path, "r2", "sonnet", [_row("sonnet", "closed", "g/cp2", "wrong")])
-    data = collect([spb, other], "2026", tmp_path / "tasks")
+    data = collect([spb, other], "2026", tmp_path / "tasks", tmp_path)
     assert data["single"] == {"game": "2026", "title": "Бегущий Город 2026, Санкт-Петербург",
                               "levels": ["Sphinx Light", "Sphinx Middle", "Sphinx Pro"]}
     assert [t["level"] for t in data["tasks"]] == ["Sphinx Light", "Sphinx Middle", "Sphinx Pro", None]
     assert data["arms"] == ["closed", "dated"] and [r["id"] for r in data["runs"]] == ["r1"] and len(data["results"]) == 8
     out = tmp_path / "spb.html"
-    build([spb, other], out, "2026", tmp_path / "tasks")
+    build([spb, other], out, "2026", tmp_path / "tasks", tmp_path)
     assert '"single": {"game": "2026"' in out.read_text(encoding="utf-8")
     assert "single" not in collect([spb, other]) and "level" not in collect([spb, other])["tasks"][0]
 
@@ -140,3 +140,16 @@ def test_one_game_page_carries_the_riddles_pictures_scaled_down(tmp_path):
     import base64
     with Image.open(io.BytesIO(base64.b64decode(one["pictures"][0].partition(",")[2]))) as img:
         assert max(img.size) == 720
+
+
+def test_one_game_page_carries_the_teams_of_its_riddle_categories(tmp_path):
+    from rcbench.tasks import save_tasks
+    save_tasks([_task("2026/cp1", ["sphynx-pro"]), _task("2026/cp2", ["sphynx-pro"])], tmp_path / "data" / "tasks" / "2026.jsonl")
+    (tmp_path / "data" / "teams").mkdir()
+    (tmp_path / "data" / "teams" / "2026.json").write_text(json.dumps({"sphynx-pro": [
+        {"team": "P1", "place": 1, "taken": 2, "members": 3, "missed": [], "missed_bonus": ["2"]},
+        {"team": "P9", "place": None, "taken": 0, "members": 2, "missed": ["1", "2"], "missed_bonus": []}]}))
+    run = _run(tmp_path, "r1", "sonnet", [_row("sonnet", "closed", f"2026/cp{n}", "correct") for n in (1, 2)])
+    data = collect([run], "2026", tmp_path / "data" / "tasks", tmp_path)
+    assert data["single"]["teams"] == [{"route": "sphynx-pro", "name": "Сфинкс-Про", "tasks": ["2026/cp1", "2026/cp2"],
+                                        "teams": [{"team": "P1", "place": 1, "members": 3, "missed": ["2026/cp2"]}]}]

@@ -50,6 +50,21 @@ next to the family switch; the table has a category column, gives a model column
 in, and closes its columns up when there are many. The builder reads the routes from the task file itself and prints
 how many riddles each category and route got: check the counts, do not open the task file.
 
+### The models among the teams
+
+The page of one game has a block that puts the models among the teams of the categories whose checkpoints are all
+riddles (Сфинкс-Лайт, -Мидл, -Про, Броневик-Про, Лев-Экстра for St Petersburg). Their results come from the
+organisers' results pages: `rcbench teams 2026` downloads them (into `data/raw/`, like the routes) and writes
+`data/teams/2026.json`: for every team its start number, place, number of people and the checkpoints it was not
+credited with, main and bonus apart. No names and no answers are kept. The page takes the teams in the standings (an
+out-of-competition team is left out) and, for each category, the riddles of the page on its route: a team's share is
+the part of them it was credited with, a model's share is counted on the same riddles. A chart per category shows the
+teams as a swarm of dots over the axis and the models as marks under it, a row per arm (models with the same share share
+a mark), with a triangle for all the models together (a riddle any of them solved). Under it: how many teams, and
+people, did better than the best model and than all the models together, and the same summed over the categories above
+the charts. A switch leaves the picture riddles in (no web arm then) or out (the default, with the web arm).
+Rerun `rcbench teams` only when the organisers change the results; the builder prints how many teams each category got.
+
 ## Rules
 
 - **The report holds the organisers' keys** (the «Отгадка» in every card) and the riddles; so does
