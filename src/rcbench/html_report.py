@@ -379,9 +379,11 @@ svg .val { fill: var(--ink); font-size: 12px; }
 .pop-item .txt { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin: 2px 0; }
 .pop-item .muted { font-size: 12px; }
 .tablewrap { overflow-x: auto; }
-/* the table of riddles scrolls inside its own frame, so its header can stay on top while it scrolls */
-.tablewrap.tall { overflow: auto; max-height: calc(100vh - 32px); border-top: 1px solid var(--grid); }
-.tablewrap.tall th { z-index: 2; box-shadow: inset 0 -1px 0 var(--grid); }
+/* the header of the table of riddles, repeated at the top of the window once the real one has scrolled away */
+.headfix { position: fixed; top: 0; z-index: 5; overflow: hidden; display: none; background: var(--surface);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, .12); }
+.headfix table { table-layout: fixed; }
+.headfix th { position: static; }
 table { border-collapse: collapse; width: 100%; font-size: 13px; }
 th, td { border-bottom: 1px solid var(--grid); padding: 6px 8px; vertical-align: top; text-align: left; }
 th { color: var(--ink-2); font-weight: 500; white-space: nowrap; position: sticky; top: 0; background: var(--surface); }
@@ -516,7 +518,8 @@ details summary { cursor: pointer; color: var(--accent); }
     <p class="sub">✓ — место верно, ≈ — рядом, ✗ — неверно, ? — нет вердикта или сбой. Нажмите на значок, чтобы открыть
       карточку решения. Несколько значков в ячейке — несколько прогонов. <span class="dot-canary"></span> в углу
       значка — сигнал канарейки (см. внизу страницы).</p>
-    <div class="tablewrap tall"><table id="tasks"></table></div>
+    <div class="tablewrap" id="tasks-wrap"><table id="tasks"></table></div>
+    <div class="headfix" id="tasks-head" aria-hidden="true"></div>
   </section>
 
   <section class="card">
@@ -1059,14 +1062,37 @@ function drawPeople() {
 document.querySelectorAll("#people-pics button").forEach(b => b.onclick = () => { peopleWithPics = b.dataset.pics === "with"; drawPeople(); });
 
 // ---------- table ----------
-// the second row of the header (the arms) sticks right under the first one (the models)
+// The page scrolls as one, and the table may scroll sideways in its frame, so the header cannot simply stick:
+// once it has gone above the window, a copy of it is shown at the top, column for column, moved with the frame.
+const headFix = document.getElementById("tasks-head"), tasksWrap = document.getElementById("tasks-wrap");
 function stickHead(el) {
-  const [first, second] = el.querySelectorAll("thead tr");
-  if (!second) return;
-  const h = first.querySelector("th:not([rowspan])") || first;
-  second.querySelectorAll("th").forEach(th => { th.style.top = h.getBoundingClientRect().height + "px"; });
+  const thead = el.querySelector("thead"), row = el.querySelector("tbody tr");
+  if (!thead || !row) { headFix.innerHTML = ""; headFix.style.display = "none"; return; }
+  const widths = [...row.children].map(td => td.getBoundingClientRect().width);
+  headFix.innerHTML = `<table class="${el.className}" style="width:${el.getBoundingClientRect().width}px">` +
+    `<colgroup>${widths.map(w => `<col style="width:${w}px">`).join("")}</colgroup>${thead.outerHTML}</table>`;
+  headFix.querySelectorAll("[id]").forEach(x => { x.dataset.for = x.id; x.removeAttribute("id"); });
+  headFix.querySelectorAll("[data-for]").forEach(x => x.onclick = () => {
+    document.getElementById(x.dataset.for).click();
+    tasksWrap.scrollIntoView({block: "start"});
+  });
+  placeHead();
 }
-addEventListener("resize", () => stickHead(document.getElementById("tasks")));
+function placeHead() {
+  const el = document.getElementById("tasks"), thead = el.querySelector("thead");
+  if (!thead || !headFix.firstChild) return;
+  const box = tasksWrap.getBoundingClientRect(), t = el.getBoundingClientRect(), h = thead.getBoundingClientRect().height;
+  const show = t.top < 0 && t.bottom > h * 2;
+  headFix.style.display = show ? "block" : "none";
+  if (!show) return;
+  headFix.style.left = box.left + "px"; headFix.style.width = tasksWrap.clientWidth + "px";
+  headFix.firstChild.style.transform = `translateX(${-tasksWrap.scrollLeft}px)`;
+}
+addEventListener("scroll", placeHead, {passive: true});
+tasksWrap.addEventListener("scroll", placeHead, {passive: true});
+// the columns change their width when pictures load or the window changes: measure them again
+if (window.ResizeObserver) new ResizeObserver(() => stickHead(document.getElementById("tasks"))).observe(document.getElementById("tasks"));
+else addEventListener("resize", () => stickHead(document.getElementById("tasks")));
 const picsHtml = t => hasPics(t) ? `<div class="pics">${t.pictures.map((p, i) =>
   `<img src="${p}" loading="lazy" data-task="${esc(t.id)}" data-n="${i}" alt="Картинка к загадке ${esc(t.id)}">`).join("")}</div>` : "";
 const bindPics = root => root.querySelectorAll(".pics img").forEach(img => img.onclick = () => openPic(img.dataset.task, +img.dataset.n));
