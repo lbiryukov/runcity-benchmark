@@ -836,15 +836,18 @@ function drawPlace() {
       if (w > 40) s += `<text x="${x0 + w / 2}" y="${top - 20}" text-anchor="middle" style="font-size:11px">${counts[i]} КП</text>`;
       i = j; band++;
     }
-    for (const pl of [...new Set([1, ...Array.from({length: Math.floor(N / 5)}, (_, k) => (k + 1) * 5), N])]) {
+    // N teams and the model: N + 1 places
+    for (const pl of [...new Set([1, ...Array.from({length: Math.floor(N / 5)}, (_, k) => (k + 1) * 5).filter(x => x < N), N + 1])]) {
       s += `<text x="${xs(pl) + cell / 2}" y="${H - 8}" text-anchor="middle" style="font-size:11px">${pl}</text>`;
     }
     s += `<text x="${L - 10}" y="${H - 8}" text-anchor="end" style="font-size:11px">место</text>`;
     res.forEach((r, k) => {
       const cy = top + k * rowH + rowH / 2 - 4, x0 = xs(r.from) + 2, w = (r.to - r.from + 1) * cell - 4;
       const range = r.from === r.to ? `${r.from}` : `${r.from}–${r.to}`;
-      const tip = `<b>${esc(r.p.name)}</b> · ${alabel("closed")}<br>основных КП ${r.got} из ${n}<br>место ${range} из ${N + 1}`;
-      const label = `${range} место · ${r.got} из ${n} КП`, right = x0 + w + 8 + label.length * 6.4 > W;
+      const below = N + 1 - r.to;      // teams behind the model even at its lowest place
+      const tip = `<b>${esc(r.p.name)}</b> · ${alabel("closed")}<br>основных КП ${r.got} из ${n}<br>место ${range} из ${N + 1}` +
+                  `<br>ниже наверняка: ${teamsWord(below)}`;
+      const label = `${range} место из ${N + 1} · ${r.got} из ${n} КП · ниже ${teamsWord(below)}`, right = x0 + w + 8 + label.length * 6.4 > W;
       s += `<g data-tip="${esc(tip)}"><text x="${L - 10}" y="${cy + 4}" text-anchor="end" style="fill:var(--ink);font-size:13px;font-weight:600">${esc(r.p.name)}</text>` +
            `<rect x="${x0}" y="${cy - 8}" width="${w}" height="16" rx="8" fill="var(--net-off)"/>` +
            `<text x="${right ? x0 - 8 : x0 + w + 8}" y="${cy + 4}" text-anchor="${right ? "end" : "start"}" style="fill:var(--ink);font-size:12px">${label}</text></g>`;
