@@ -654,7 +654,7 @@ const selGames = restore(saved && saved.games, gameIds, new Set(gameIds));
 const selRuns = restore(saved && saved.runs, runIds, newestRuns());
 const runTitle = r => `${r.games.map(g => GAME[g] || g).join(", ")} · ${mlabel(r.model)} · ${r.arms.join(", ")}`;
 const nonLive = () => D.arms.filter(a => a !== "live");
-let heatArm = nonLive().includes("dated") ? "dated" : nonLive()[0];
+let heatArm = S && nonLive().includes("closed") ? "closed" : nonLive().includes("dated") ? "dated" : nonLive()[0];   // a game's page opens without the web
 let heatFam = null;     // the family whose ladder the chart shows
 let heatLevel;          // undefined: every riddle; otherwise a level (null: the riddles on none of the game's levels)
 let sortBy = "id";
