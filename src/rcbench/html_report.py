@@ -379,6 +379,9 @@ svg .val { fill: var(--ink); font-size: 12px; }
 .pop-item .txt { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin: 2px 0; }
 .pop-item .muted { font-size: 12px; }
 .tablewrap { overflow-x: auto; }
+/* the table of riddles scrolls inside its own frame, so its header can stay on top while it scrolls */
+.tablewrap.tall { overflow: auto; max-height: calc(100vh - 32px); border-top: 1px solid var(--grid); }
+.tablewrap.tall th { z-index: 2; box-shadow: inset 0 -1px 0 var(--grid); }
 table { border-collapse: collapse; width: 100%; font-size: 13px; }
 th, td { border-bottom: 1px solid var(--grid); padding: 6px 8px; vertical-align: top; text-align: left; }
 th { color: var(--ink-2); font-weight: 500; white-space: nowrap; position: sticky; top: 0; background: var(--surface); }
@@ -513,7 +516,7 @@ details summary { cursor: pointer; color: var(--accent); }
     <p class="sub">✓ — место верно, ≈ — рядом, ✗ — неверно, ? — нет вердикта или сбой. Нажмите на значок, чтобы открыть
       карточку решения. Несколько значков в ячейке — несколько прогонов. <span class="dot-canary"></span> в углу
       значка — сигнал канарейки (см. внизу страницы).</p>
-    <div class="tablewrap"><table id="tasks"></table></div>
+    <div class="tablewrap tall"><table id="tasks"></table></div>
   </section>
 
   <section class="card">
@@ -1056,6 +1059,14 @@ function drawPeople() {
 document.querySelectorAll("#people-pics button").forEach(b => b.onclick = () => { peopleWithPics = b.dataset.pics === "with"; drawPeople(); });
 
 // ---------- table ----------
+// the second row of the header (the arms) sticks right under the first one (the models)
+function stickHead(el) {
+  const [first, second] = el.querySelectorAll("thead tr");
+  if (!second) return;
+  const h = first.querySelector("th:not([rowspan])") || first;
+  second.querySelectorAll("th").forEach(th => { th.style.top = h.getBoundingClientRect().height + "px"; });
+}
+addEventListener("resize", () => stickHead(document.getElementById("tasks")));
 const picsHtml = t => hasPics(t) ? `<div class="pics">${t.pictures.map((p, i) =>
   `<img src="${p}" loading="lazy" data-task="${esc(t.id)}" data-n="${i}" alt="Картинка к загадке ${esc(t.id)}">`).join("")}</div>` : "";
 const bindPics = root => root.querySelectorAll(".pics img").forEach(img => img.onclick = () => openPic(img.dataset.task, +img.dataset.n));
@@ -1101,6 +1112,7 @@ function drawTable() {
     h += "</tr>";
   }
   el.innerHTML = h + "</tbody>";
+  stickHead(el);
   el.querySelectorAll(".clamp").forEach(c => c.onclick = () => c.classList.toggle("open"));
   bindPics(el);
   el.querySelectorAll(".mark").forEach(b => b.onclick = () => { hideTip(); openCard(D.results[+b.dataset.i]); });
