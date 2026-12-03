@@ -72,7 +72,9 @@ Next to it, the page puts Fable, Astra and both together (a riddle any of the tw
 Sphinx Light, Middle and Pro without the web, with the same switch for the picture riddles. Places go as the
 organisers count them, by the main checkpoints taken (a bonus is a checkpoint that some team has under «Невзятые
 бонусы» and does not count); only the main riddles of the page count, for the teams too. Teams with the same count
-are ordered by time on the day, which a model has not, so its place is a range across them.
+are ordered by time on the day, which a model has not, so its place is a range across them. The block opens short: Fable + Astra
+alone, a row per category, its places stretched over the same width; «Подробнее» opens a chart per category with the
+three of them, and the switch for the picture riddles stays on top in both views.
 
 ## Rules
 

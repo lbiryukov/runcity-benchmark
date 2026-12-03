@@ -208,8 +208,9 @@ details summary { cursor: pointer; color: var(--accent); }
   </section>
 
   <section class="card" id="place-card" hidden>
-    <div class="row"><h2>Какое место заняли бы модели</h2><div class="seg" id="place-pics" role="group" aria-label="Загадки с картинками">
-      <button data-pics="with">Включая загадки с картинками</button><button data-pics="without">Без загадок с картинками</button></div></div>
+    <div class="row"><h2>Какое место заняли бы модели</h2><div class="switches"><div class="seg" id="place-pics" role="group" aria-label="Загадки с картинками">
+      <button data-pics="with">Включая загадки с картинками</button><button data-pics="without">Без загадок с картинками</button></div>
+      <button class="btn" id="place-more" aria-expanded="false">Подробнее</button></div></div>
     <p class="sub">Модель — как команда в зачёте категории, без интернета. Места считаются, как у организаторов, по числу взятых
       основных КП; бонусы на число КП не влияют. Считаются только основные загадки бенчмарка, команды перераспределены по ним
       же. При равном числе КП организаторы сравнивают время, а его у модели нет, поэтому место — диапазон: от первого до
@@ -799,6 +800,7 @@ document.querySelectorAll("#people-pics button").forEach(b => b.onclick = () => 
 const PLAYERS = [{name: "Fable", models: ["fable"]}, {name: "Astra", models: ["gpt-6.2-astra"]},
                  {name: "Fable + Astra", models: ["fable", "gpt-6.2-astra"]}];
 let placeWithPics = true;
+let placeFull = false;      // the short view: Fable + Astra alone, a row per category
 function drawPlace() {
   const card = document.getElementById("place-card");
   const routes = S && S.teams ? S.teams.filter(r => /^sphynx-/.test(r.route)) : [];
@@ -810,7 +812,10 @@ function drawPlace() {
   pics.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", (b.dataset.pics === "with") === placeWithPics));
   const R = rows().filter(r => r.arm === "closed" && r.outcome === "correct");
   const solved = new Set(R.map(r => r.model + "|" + r.task));
+  const more = document.getElementById("place-more");
+  more.textContent = placeFull ? "Свернуть" : "Подробнее"; more.setAttribute("aria-expanded", placeFull);
   let html = "";
+  const short = [];
   for (const route of routes) {
     const bonus = new Set(route.bonus || []);
     const main = route.tasks.filter(id => !bonus.has(id) && (placeWithPics || !hasPics(TASKS[id])));
@@ -822,6 +827,7 @@ function drawPlace() {
       const got = main.filter(id => p.models.some(m => solved.has(m + "|" + id))).length;
       return {p, got, from: 1 + counts.filter(c => c > got).length, to: 1 + counts.filter(c => c >= got).length};
     });
+    if (!placeFull) { short.push({route, n, N, counts, r: res[res.length - 1]}); continue; }
     // places 1..N+1 left to right; teams with the same number of KPs are a band, a model is a bar over its places
     const W = 1000, L = 150, Rr = 20, plotW = W - L - Rr, cell = plotW / (N + 1);
     const xs = pl => L + (pl - 1) * cell;
@@ -847,18 +853,52 @@ function drawPlace() {
       const below = N + 1 - r.to;      // teams behind the model even at its lowest place
       const tip = `<b>${esc(r.p.name)}</b> · ${alabel("closed")}<br>основных КП ${r.got} из ${n}<br>место ${range} из ${N + 1}` +
                   `<br>ниже наверняка: ${teamsWord(below)}`;
-      const label = `${range} место из ${N + 1} · ${r.got} из ${n} КП · ниже ${teamsWord(below)}`, right = x0 + w + 8 + label.length * 6.4 > W;
+      const label = `${range} место из ${N + 1} · ${r.got} из ${n} КП · ниже ${teamsWord(below)}`, lw = label.length * 6.1;
+      // the label goes right of the bar where it fits, else left of it, else inside it
+      const at = x0 + w + 8 + lw <= W ? "right" : x0 - 8 - lw >= L ? "left" : "inside";
       s += `<g data-tip="${esc(tip)}"><text x="${L - 10}" y="${cy + 4}" text-anchor="end" style="fill:var(--ink);font-size:13px;font-weight:600">${esc(r.p.name)}</text>` +
-           `<rect x="${x0}" y="${cy - 8}" width="${w}" height="16" rx="8" fill="var(--net-off)"/>` +
-           `<text x="${right ? x0 - 8 : x0 + w + 8}" y="${cy + 4}" text-anchor="${right ? "end" : "start"}" style="fill:var(--ink);font-size:12px">${label}</text></g>`;
+           `<rect x="${x0}" y="${cy - 8}" width="${w}" height="${at === "inside" ? 20 : 16}" rx="8" fill="var(--net-off)" transform="translate(0 ${at === "inside" ? -2 : 0})"/>` +
+           `<text x="${at === "left" ? x0 - 8 : at === "right" ? x0 + w + 8 : x0 + 10}" y="${cy + 4}" text-anchor="${at === "left" ? "end" : "start"}" ` +
+           `style="fill:${at === "inside" ? "#fff" : "var(--ink)"};font-size:12px">${label}</text></g>`;
     });
     s += "</svg>";
     html += `<div class="route"><h3>${esc(route.name)} <span class="muted">· ${riddles(n)} (основные КП) · ${teamsWord(N)} в зачёте</span></h3>` +
             `<div class="tablewrap">${s}</div></div>`;
   }
+  if (!placeFull && short.length) html = placeShort(short);
   const el = document.getElementById("place");
   el.innerHTML = html; bindTips(el);
 }
+// The short view: one chart, a row per category, its places stretched over the same width, the last player alone.
+function placeShort(list) {
+  const W = 1000, L = 150, Rr = 20, plotW = W - L - Rr, rowH = 62, top = 30, H = top + list.length * rowH + 6;
+  const who = list[0].r.p.name;
+  let s = `<svg viewBox="0 0 ${W} ${H}" style="width:100%;max-width:${W}px;min-width:640px" role="img" aria-label="Места ${esc(who)} по категориям">`;
+  s += `<text x="${L}" y="16" style="fill:var(--ink);font-size:13px;font-weight:600">${esc(who)} · ${esc(alabel("closed"))}</text>` +
+       `<text x="${L + plotW}" y="16" text-anchor="end" style="font-size:11px">место: от первого слева до последнего справа</text>`;
+  list.forEach(({route, n, N, counts, r}, k) => {
+    const y0 = top + k * rowH, cell = plotW / (N + 1), xs = pl => L + (pl - 1) * cell;
+    s += `<text x="${L - 12}" y="${y0 + 22}" text-anchor="end" style="fill:var(--ink);font-size:14px;font-weight:700">${esc(route.name)}</text>` +
+         `<text x="${L - 12}" y="${y0 + 38}" text-anchor="end" style="font-size:11px">${teamsWord(N)}</text>` +
+         `<rect x="${L}" y="${y0 + 8}" width="${plotW}" height="22" fill="var(--wash)"/>`;
+    let i = 0, band = 0;
+    while (i < N) {
+      let j = i; while (j < N && counts[j] === counts[i]) j++;
+      s += `<g data-tip="${esc(`<b>${esc(route.name)} · места ${i + 1}${j - i > 1 ? "–" + j : ""}</b><br>${teamsWord(j - i)} с ${counts[i]} из ${n} основных КП`)}">` +
+           `<rect x="${xs(i + 1)}" y="${y0 + 8}" width="${(j - i) * cell}" height="22" fill="${band % 2 ? "var(--grid)" : "var(--wash)"}"/></g>`;
+      i = j; band++;
+    }
+    const x0 = xs(r.from) + 1, w = Math.max(6, (r.to - r.from + 1) * cell - 2), range = r.from === r.to ? `${r.from}` : `${r.from}–${r.to}`;
+    const below = N + 1 - r.to;
+    const tip = `<b>${esc(r.p.name)} · ${esc(route.name)}</b><br>основных КП ${r.got} из ${n}<br>место ${range} из ${N + 1}<br>ниже наверняка: ${teamsWord(below)}`;
+    const label = `${range} место из ${N + 1} · ${r.got} из ${n} КП · ниже ${teamsWord(below)}`;
+    const leftSide = x0 + w / 2 > L + plotW / 2;
+    s += `<g data-tip="${esc(tip)}"><rect x="${x0}" y="${y0 + 5}" width="${w}" height="28" rx="6" fill="var(--net-off)"/>` +
+         `<text x="${leftSide ? x0 + w : x0}" y="${y0 + 49}" text-anchor="${leftSide ? "end" : "start"}" style="fill:var(--ink);font-size:12.5px">${label}</text></g>`;
+  });
+  return `<div class="tablewrap">${s}</svg></div>`;
+}
+document.getElementById("place-more").onclick = () => { placeFull = !placeFull; drawPlace(); };
 document.querySelectorAll("#place-pics button").forEach(b => b.onclick = () => { placeWithPics = b.dataset.pics === "with"; drawPlace(); });
 
 // ---------- table ----------
