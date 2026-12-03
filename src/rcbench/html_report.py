@@ -986,7 +986,10 @@ function drawPeople() {
     const W = 1000, L = 20, Rr = 20, plotW = W - L - Rr, x = v => L + plotW * v, r = 4.5, step = 2 * r + 1;
     const stacks = {};
     teams.forEach(t => { const k = Math.round(t.v * n); (stacks[k] = stacks[k] || []).push(t); });
-    const tall = Math.max(...Object.values(stacks).map(a => a.length));
+    // a tall stack is laid out in several columns, as many as fit between two neighbouring shares
+    const maxCols = Math.max(1, Math.floor((plotW / n - 4) / step));
+    const colsOf = k => Math.min(maxCols, Math.ceil(k / 12));
+    const tall = Math.max(...Object.values(stacks).map(a => Math.ceil(a.length / colsOf(a.length))));
     const swarmH = tall * step + 8, axisY = 14 + swarmH;
     // labels of the marks go on lanes so they do not run into each other
     const laneOf = {}, lanes = {};
@@ -999,8 +1002,8 @@ function drawPeople() {
       laneOf[marks.indexOf(mk)] = lane;
       mk.lane = lane;
     });
-    const laneH = 30, armTop = {}; let yy = axisY + 26;
-    arms.forEach(a => { armTop[a] = yy; yy += Math.max(1, (lanes[a] || []).length) * laneH + 10; });
+    const laneH = 30, armTop = {}; let yy = axisY + 40;
+    arms.forEach(a => { armTop[a] = yy; yy += Math.max(1, (lanes[a] || []).length) * laneH + 24; });
     const H = yy + 4;
     let s = `<svg viewBox="0 0 ${W} ${H}" style="width:100%;max-width:${W}px;min-width:640px" role="img" aria-label="Команды и модели: ${esc(route.name)}">`;
     for (const g of [0, .25, .5, .75, 1]) {
@@ -1009,16 +1012,18 @@ function drawPeople() {
     }
     s += `<line x1="${L}" x2="${W - Rr}" y1="${axisY}" y2="${axisY}" stroke="var(--axis)"/>`;
     Object.entries(stacks).forEach(([k, list]) => {
-      list.sort((a, b) => a.place - b.place).forEach((t, i) => {
+      const cols = colsOf(list.length);
+      list.sort((a, b) => a.place - b.place).forEach((t, j) => {
+        const i = Math.floor(j / cols), dx = (j % cols - (cols - 1) / 2) * step;
         const tip = `<b>Команда ${esc(t.team)}</b> · место ${t.place}<br>засчитано ${Math.round(t.v * n)} из ${n} (${pct(t.v)})` +
                     (t.members ? `<br>${peopleWord(t.members)}` : "");
-        s += `<circle cx="${x(+k / n)}" cy="${axisY - r - 2 - i * step}" r="${r}" fill="var(--ink-2)" fill-opacity=".55" data-tip="${esc(tip)}"/>`;
+        s += `<circle cx="${x(+k / n) + dx}" cy="${axisY - r - 2 - i * step}" r="${r}" fill="var(--ink-2)" fill-opacity=".55" data-tip="${esc(tip)}"/>`;
       });
     });
     arms.forEach(a => {
       const top = armTop[a];
       s += `<rect x="${L}" y="${top - 4}" width="${plotW}" height="${Math.max(1, (lanes[a] || []).length) * laneH + 4}" rx="6" fill="var(--wash)"/>`;
-      s += `<text x="${L + 6}" y="${top + 9}" style="font-size:11px">${esc(alabel(a))}</text>`;
+      s += `<text x="${L + 2}" y="${top - 9}" style="font-size:11px">${esc(alabel(a))}</text>`;
     });
     marks.forEach(mk => {
       const cy = armTop[mk.arm] + mk.lane * laneH + 9, cx = x(mk.v), col = mk.arm === "closed" ? "var(--net-off)" : "var(--net-on)";
