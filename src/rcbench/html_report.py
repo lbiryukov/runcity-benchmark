@@ -1018,7 +1018,7 @@ function gotoTask(id) {
 }
 
 // ---------- chart: the models among the teams ----------
-let peopleWithPics = false;
+let peopleWithPics = true;
 const teamsWord = n => { const a = n % 10, b = n % 100;
   return n + " " + (a === 1 && b !== 11 ? "команда" : a >= 2 && a <= 4 && (b < 12 || b > 14) ? "команды" : "команд"); };
 const peopleWord = n => { const a = n % 10, b = n % 100;

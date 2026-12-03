@@ -288,6 +288,7 @@ const pct = v => v == null ? "—" : Math.round(v * 100) + "%";
 const armColor = a => `var(--arm-${a}, var(--ink-2))`;
 // The page of one game: no filter, the arms named in words, riddles graded by the game's categories.
 const S = D.single || null;
+const PUB = !!(S && S.public);       // the page for publishing: links to the riddles instead of their texts and pictures
 const ARM = S ? {closed: "без интернета", dated: "с интернетом"} : {};
 const alabel = a => ARM[a] || a;
 const OTHER = "Другие категории";
@@ -335,9 +336,6 @@ if (PUB) {
   c.innerHTML = `<p>Все загадки — из игры <a href="${esc(S.public.site)}" target="_blank" rel="noopener">«${esc(S.title)}»</a>${when ? ", " + esc(when) : ""} ` +
     `(<a href="https://www.runcity.org/" target="_blank" rel="noopener">runcity.org</a>). Их придумали авторы маршрутов «Бегущего города», ` +
     `им и организаторам принадлежат тексты, фотографии и отгадки; спасибо им за игру и за то, что после неё задания с разборами открыты для всех.</p>` +
-    `<p>Поэтому здесь нет ни текстов загадок, ни картинок, ни отгадок, ни ответов моделей, которые бы их раскрыли: у каждой загадки ` +
-    `ссылка на её страницу на сайте игры. Доли команд, взявших КП, и места команд взяты из ` +
-    `<a href="${esc(S.public.results)}" target="_blank" rel="noopener">результатов игры</a> на том же сайте.</p>` +
     `<p class="muted">Это любительский бенчмарк, не связанный с организаторами игры. Модели решали загадки после игры; ` +
     `игра прошла после даты, до которой их обучали, а сайт runcity.org в режиме с интернетом был им закрыт.</p>`;
 }
@@ -413,7 +411,6 @@ function bindTips(root) {
 // the column at its height, shown only without the picture riddles (they were run without the web alone).
 // The numbers stand in rows under the axis, so nothing is written on the columns.
 const hasPics = t => !!(t && ((t.pictures && t.pictures.length) || t.pics));
-const PUB = !!(S && S.public);       // the page for publishing: links to the riddles instead of their texts and pictures
 const linkHtml = t => t.url ? `<a class="riddle" href="${esc(t.url)}" target="_blank" rel="noopener">загадка ${esc(t.id.split("/").pop().replace("cp", "КП "))} на сайте игры ↗</a>` +
   (hasPics(t) ? ` <span class="muted">· с картинкой</span>` : "") : "";
 const picTasks = D.tasks.filter(hasPics).length;
@@ -693,7 +690,7 @@ function gotoTask(id) {
 }
 
 // ---------- chart: the models among the teams ----------
-let peopleWithPics = false;
+let peopleWithPics = true;
 const teamsWord = n => { const a = n % 10, b = n % 100;
   return n + " " + (a === 1 && b !== 11 ? "команда" : a >= 2 && a <= 4 && (b < 12 || b > 14) ? "команды" : "команд"); };
 const peopleWord = n => { const a = n % 10, b = n % 100;
