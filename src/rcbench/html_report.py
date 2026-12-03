@@ -697,13 +697,14 @@ function levelChart(id, R, models, groups, arms) {
   };
   const shown = ["dated", "closed"].filter(a => arms.includes(a));      // the rows of numbers, top to bottom
   const one = groups.length === 1, many = models.length > 4;
-  const L = 140, T = 12, plotH = one ? 220 : 180, slot = one ? 64 : many ? 44 : 50, pad = many ? 22 : 30, barW = one ? 36 : many ? 26 : 30;
-  const numY = i => 58 + 19 * i, titleY = numY(shown.length - 1) + 27;
+  // every group is named above its chart, on a band across its width: the name is what tells the charts apart
+  const L = 140, T = 54, plotH = one ? 220 : 180, slot = one ? 64 : many ? 44 : 50, pad = many ? 22 : 30, barW = one ? 36 : many ? 26 : 30;
+  const numY = i => 58 + 19 * i, bottomY = numY(shown.length - 1) + 12;
   // The groups go on as many rows as the width needs, each row a chart of its own with the same axis.
   const groupW = models.length * slot + pad;
   const fit = Math.max(1, Math.min(groups.length, Math.floor(((el.clientWidth || 1100) - L) / groupW)));
   const perRow = Math.ceil(groups.length / Math.ceil(groups.length / fit));     // rows of equal length: 2 + 2, not 3 + 1
-  const rowH = T + plotH + titleY + 18, W = L + groupW * perRow, H = rowH * Math.ceil(groups.length / perRow);
+  const rowH = T + plotH + bottomY + 24, W = L + groupW * perRow, H = rowH * Math.ceil(groups.length / perRow);
   const rowOf = i => Math.floor(i / perRow), baseOf = k => k * rowH + T + plotH;
   const y = (v, k) => k * rowH + T + plotH * (1 - v);
   const part = (x, v0, v1, fill, round, k) => {
@@ -741,9 +742,11 @@ function levelChart(id, R, models, groups, arms) {
            (mseries(m) ? `<text x="${cx}" y="${base + 31}" text-anchor="middle" style="font-size:9.5px">${esc(mseries(m))}</text>` : "") +
            shown.map((a, r) => `<text class="val" x="${cx}" y="${base + numY(r)}" text-anchor="middle">${num(st[a], m, lv, a)}</text>`).join("") + `</g>`;
     });
-    if (i % perRow) s += `<line x1="${gx - pad / 2}" x2="${gx - pad / 2}" y1="${base + 6}" y2="${base + titleY + 4}" stroke="var(--grid)"/>`;
-    s += `<text x="${gx + (groupW - pad) / 2}" y="${base + titleY}" text-anchor="middle" style="fill:var(--ink);font-size:13px;font-weight:600">${esc(lv.name)}` +
-         `<tspan style="fill:var(--ink-2);font-size:12px;font-weight:400"> · ${riddles(lv.n)}</tspan></text>`;
+    const top = k * rowH, cx = gx + (groupW - pad) / 2;
+    if (i % perRow) s += `<line x1="${gx - pad / 2}" x2="${gx - pad / 2}" y1="${top + 4}" y2="${base + bottomY}" stroke="var(--grid)"/>`;
+    s += `<rect x="${gx - pad / 2 + 6}" y="${top + 4}" width="${groupW - 12}" height="34" rx="8" fill="var(--wash)"/>` +
+         `<text x="${cx}" y="${top + 27}" text-anchor="middle" style="fill:var(--ink);font-size:17px;font-weight:700">${esc(lv.name)}` +
+         `<tspan style="fill:var(--ink-2);font-size:13px;font-weight:400"> · ${riddles(lv.n)}</tspan></text>`;
   });
   el.innerHTML = s + "</svg>"; bindTips(el);
   if (short.length) {
