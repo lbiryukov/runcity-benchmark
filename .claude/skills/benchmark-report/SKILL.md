@@ -113,9 +113,18 @@ three of them, and the switch for the picture riddles stays on top in both views
    ```bash
    rcbench html-report $(grep -v '^\s*#' .claude/skills/benchmark-report/runs.txt) --game 2026 --out .claude/skills/benchmark-report/report-spb.html
    ```
+   and its version for publishing, `report-spb-public.html` (`--public`): the same charts and table, but each
+   riddle is a link to its route page on runcity.org (`…/routes/<route>/#cpNNN`, the route of its category),
+   with a note crediting the game's authors and organisers. It holds no riddle text, picture, on-site question
+   or key, and nothing the solvers or the judge wrote (an answer names the place): only outcomes, counts and
+   costs (`html_report.public`). Before it goes anywhere, check programmatically that no fragment of those
+   texts is in the file, printing only counts; only the user publishes it.
+   ```bash
+   rcbench html-report $(grep -v '^\s*#' .claude/skills/benchmark-report/runs.txt) --game 2026 --public --out .claude/skills/benchmark-report/report-spb-public.html
+   ```
 4. Render it once with Playwright (light and dark, and a card opened) and check there are no page errors
    and nothing overlaps. Look at the screenshots without expanding «Отгадка».
-5. Commit `runs.txt`, `report.html`, `report-spb.html` if rebuilt, and the runs brought in, on a branch with a draft pull request,
+5. Commit `runs.txt`, `report.html`, `report-spb.html` and `report-spb-public.html` if rebuilt, and the runs brought in, on a branch with a draft pull request,
    and send the user the file.
 
 ## Changing the page

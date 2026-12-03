@@ -186,7 +186,8 @@ def _single(game: str, tasks: dict, tasks_file: Path, home: Path = Path(".")) ->
     title = first.event_title if first else game
     if first and first.city and first.city.lower() not in title.lower():
         title = f"{title}, {first.city}"
-    out = {"game": game, "title": title, "levels": [name for _, name in names]}
+    out = {"game": game, "title": title, "levels": [name for _, name in names],
+           "date": first.event_date if first else None}
     if teams:
         out["teams"] = teams
     return out
@@ -280,14 +281,46 @@ def collect(run_dirs: list[Path], game: str | None = None, tasks_dir: Path = Pat
     return data
 
 
+SITE = "https://www.runcity.org/ru/events"
+
+
+def public(data: dict) -> dict:
+    """The page of one game for publishing: no riddle's text, picture, on-site question or key, and nothing the
+    solvers or the judge wrote (an answer names the place); each riddle links to its route page on runcity.org,
+    where the authors published it. Outcomes, counts and costs stay."""
+    single = data.get("single")
+    if not single:
+        raise ValueError("a public page is made of one game only (--game)")
+    game, slugs = single["game"], [slug for slug, _ in LEVELS.get(single["game"], [])]
+    tasks = []
+    for t in data["tasks"]:
+        route = next((r for r in slugs if r in t.get("routes", [])), (t.get("routes") or [None])[0])
+        cp = t["id"].partition("/")[2]
+        tasks.append({k: t[k] for k in ("id", "game", "human", "taken", "teams", "routes", "level") if k in t} |
+                     {"url": f"{SITE}/{game}/routes/{route}/#{cp}" if route else f"{SITE}/{game}/routes/",
+                      "pics": len(t.get("pictures") or [])})
+    results = []
+    for r in data["results"]:
+        keep = {k: r[k] for k in ("run", "model", "arm", "task", "game", "status", "outcome", "v_reasoning", "knows",
+                                  "exhausted", "seconds", "output_tokens", "effort", "withheld")}
+        keep |= {"searches": sum(len(c["items"]) for c in r["web"] if c["kind"] == "search"),
+                 "reads": sum(len(c["items"]) for c in r["web"] if c["kind"] == "read"),
+                 "canary": bool(r.get("canary")), "flags": len(r.get("flags") or []), "failed": bool(r.get("error"))}
+        results.append(keep)
+    return {**data, "tasks": tasks, "results": results,
+            "single": {**single, "public": {"site": f"{SITE}/{game}/", "results": f"{SITE}/{game}/result/"}}}
+
+
 def render(data: dict) -> str:
     payload = json.dumps(data, ensure_ascii=False).replace("</", "<\\/")
     return TEMPLATE.replace("/*DATA*/", payload)
 
 
 def build(run_dirs: list[Path], out: Path, game: str | None = None, tasks_dir: Path = Path("data/tasks"),
-          home: Path = Path(".")) -> dict:
+          home: Path = Path("."), publish: bool = False) -> dict:
     data = collect(run_dirs, game, tasks_dir, home)
+    if publish:
+        data = public(data)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(render(data), encoding="utf-8")
     return data
@@ -452,6 +485,8 @@ ol.web li.read { color: var(--ink-2); }
 .note { border-left: 3px solid var(--grid); padding: 2px 0 2px 10px; margin: 6px 0; }
 details summary { cursor: pointer; color: var(--accent); }
 .muted { color: var(--ink-2); }
+.credits p { margin: 0 0 8px; } .credits p:last-child { margin-bottom: 0; }
+a.riddle { white-space: nowrap; }
 .stats { display: flex; gap: 16px; flex-wrap: wrap; color: var(--ink-2); font-size: 12px; }
 </style>
 </head>
@@ -459,6 +494,7 @@ details summary { cursor: pointer; color: var(--accent); }
 <main>
   <h1 id="title">Бенчмарк загадок Бегущего города</h1>
   <p class="sub" id="summary"></p>
+  <section class="card credits" id="credits" hidden></section>
 
   <section class="card" id="filter-card">
     <div class="row">
@@ -580,6 +616,7 @@ const pct = v => v == null ? "—" : Math.round(v * 100) + "%";
 const armColor = a => `var(--arm-${a}, var(--ink-2))`;
 // The page of one game: no filter, the arms named in words, riddles graded by the game's categories.
 const S = D.single || null;
+const PUB = !!(S && S.public);       // the page for publishing: links to the riddles instead of their texts and pictures
 const ARM = S ? {closed: "без интернета", dated: "с интернетом"} : {};
 const alabel = a => ARM[a] || a;
 const OTHER = "Другие категории";
@@ -621,6 +658,18 @@ let heatArm = nonLive().includes("dated") ? "dated" : nonLive()[0];
 let heatFam = null;     // the family whose ladder the chart shows
 let heatLevel;          // undefined: every riddle; otherwise a level (null: the riddles on none of the game's levels)
 let sortBy = "id";
+if (PUB) {
+  const c = document.getElementById("credits"), when = S.date ? new Date(S.date + "T12:00:00").toLocaleDateString("ru-RU", {day: "numeric", month: "long", year: "numeric"}) : "";
+  c.hidden = false;
+  c.innerHTML = `<p>Все загадки — из игры <a href="${esc(S.public.site)}" target="_blank" rel="noopener">«${esc(S.title)}»</a>${when ? ", " + esc(when) : ""} ` +
+    `(<a href="https://www.runcity.org/" target="_blank" rel="noopener">runcity.org</a>). Их придумали авторы маршрутов «Бегущего города», ` +
+    `им и организаторам принадлежат тексты, фотографии и отгадки; спасибо им за игру и за то, что после неё задания с разборами открыты для всех.</p>` +
+    `<p>Поэтому здесь нет ни текстов загадок, ни картинок, ни отгадок, ни ответов моделей, которые бы их раскрыли: у каждой загадки ` +
+    `ссылка на её страницу на сайте игры. Доли команд, взявших КП, и места команд взяты из ` +
+    `<a href="${esc(S.public.results)}" target="_blank" rel="noopener">результатов игры</a> на том же сайте.</p>` +
+    `<p class="muted">Это любительский бенчмарк, не связанный с организаторами игры. Модели решали загадки после игры; ` +
+    `игра прошла после даты, до которой их обучали, а сайт runcity.org в режиме с интернетом был им закрыт.</p>`;
+}
 if (S) {
   document.title = S.title + " · бенчмарк загадок";
   document.getElementById("title").textContent = S.title + ": бенчмарк загадок";
@@ -692,7 +741,9 @@ function bindTips(root) {
 // that have a picture. A column per model is the share without the web; the share with the web is a mark across
 // the column at its height, shown only without the picture riddles (they were run without the web alone).
 // The numbers stand in rows under the axis, so nothing is written on the columns.
-const hasPics = t => !!(t && t.pictures && t.pictures.length);
+const hasPics = t => !!(t && ((t.pictures && t.pictures.length) || t.pics));
+const linkHtml = t => t.url ? `<a class="riddle" href="${esc(t.url)}" target="_blank" rel="noopener">загадка ${esc(t.id.split("/").pop().replace("cp", "КП "))} на сайте игры ↗</a>` +
+  (hasPics(t) ? ` <span class="muted">· с картинкой</span>` : "") : "";
 const picTasks = D.tasks.filter(hasPics).length;
 let withPics = true;
 let allWithPics = true;     // the chart of every riddle
@@ -948,7 +999,7 @@ function openPop(g) {
     `<button class="btn" id="pop-close" aria-label="Закрыть">✕</button></div><div class="pop-list">` +
     c.list.map(({t, w}) => `<button class="pop-item" data-task="${esc(t.id)}"><span class="line"><span><b>${esc(t.id)}</b> · команд ${pct(t.human)}` +
       `${t.teams ? ` (${t.taken}/${t.teams})` : ""}${LEVELS.length ? " · " + esc(lshort(t.level)) : ""}</span><span class="go">к таблице ↓</span></span>` +
-      `<span class="txt">${esc(t.text || "—")}</span>` +
+      (PUB ? "" : `<span class="txt">${esc(t.text || "—")}</span>`) +
       `<span class="muted">решили: ${esc(w.by.join(", ") || "никто")} · пробовали: ${esc(w.tried.join(", "))}</span></button>`).join("") + "</div>";
   popCell = g; g.setAttribute("aria-expanded", "true"); pop.classList.add("open");
   const r = g.getBoundingClientRect(), w = pop.offsetWidth, h = pop.offsetHeight;
@@ -1228,7 +1279,7 @@ tasksWrap.addEventListener("scroll", placeHead, {passive: true});
 // the columns change their width when pictures load or the window changes: measure them again
 if (window.ResizeObserver) new ResizeObserver(() => stickHead(document.getElementById("tasks"))).observe(document.getElementById("tasks"));
 else addEventListener("resize", () => stickHead(document.getElementById("tasks")));
-const picsHtml = t => hasPics(t) ? `<div class="pics">${t.pictures.map((p, i) =>
+const picsHtml = t => t.pictures && t.pictures.length ? `<div class="pics">${t.pictures.map((p, i) =>
   `<img src="${p}" loading="lazy" data-task="${esc(t.id)}" data-n="${i}" alt="Картинка к загадке ${esc(t.id)}">`).join("")}</div>` : "";
 const bindPics = root => root.querySelectorAll(".pics img").forEach(img => img.onclick = () => openPic(img.dataset.task, +img.dataset.n));
 function openPic(id, n) {
@@ -1249,7 +1300,7 @@ function drawTable() {
   if (sortBy === "level") tasks = [...tasks].sort((a, b) => LEVELS.indexOf(a.level ?? null) - LEVELS.indexOf(b.level ?? null));
   let h = `<thead><tr><th rowspan="2">КП</th>` +
           (LEVELS.length ? `<th rowspan="2" class="sortable" id="sort-level" title="Сортировать">Категория ${sortBy === "level" ? "▲" : "↕"}</th>` : "") +
-          `<th rowspan="2">Задание</th>` +
+          `<th rowspan="2">${PUB ? "Загадка" : "Задание"}</th>` +
           `<th rowspan="2" class="sortable" id="sort-human" title="Сортировать">Команд ${sortBy === "human" ? "▼" : "↕"}</th>`;
   // a model gets columns only for the arms it ran in: a column of dashes for an arm it never had says nothing
   const armsOf = Object.fromEntries(models.map(m => [m, arms.filter(a => R.some(r => r.model === m && r.arm === a))]));
@@ -1260,7 +1311,8 @@ function drawTable() {
   for (const t of tasks) {
     h += `<tr data-task="${esc(t.id)}"><td class="cp">${esc(t.id)}</td>` +
          (LEVELS.length ? `<td class="lvl${t.level ? "" : " muted"}" title="${esc(lname(t.level ?? null) + ". Маршруты: " + ((t.routes || []).join(", ") || "—"))}">${esc((dense ? lshort : lname)(t.level ?? null))}</td>` : "") +
-         `<td class="text"><div class="clamp">${esc(t.text || "—")}</div>${t.question ? `<div class="q">На месте: ${esc(t.question)}</div>` : ""}${picsHtml(t)}</td>` +
+         (PUB ? `<td class="text">${linkHtml(t)}</td>` :
+         `<td class="text"><div class="clamp">${esc(t.text || "—")}</div>${t.question ? `<div class="q">На месте: ${esc(t.question)}</div>` : ""}${picsHtml(t)}</td>`) +
          `<td class="num"><span class="bar" style="width:${Math.round((t.human || 0) * 40)}px"></span>${pct(t.human)}` +
          `${t.teams ? `<div class="muted">${t.taken}/${t.teams}</div>` : ""}</td>`;
     for (const m of models) armsOf[m].forEach((a, i) => {
@@ -1303,7 +1355,21 @@ function openCard(r) {
     `<div class="badges"><span class="badge ${esc(r.outcome)}">${SYMBOL[r.outcome] || "?"} ${esc(OUTCOME[r.outcome] || r.outcome)}</span>` +
     (r.v_reasoning ? `<span class="badge">${esc(REASONING[r.v_reasoning] || r.v_reasoning)}</span>` : "") +
     (r.knows ? `<span class="badge wrong">судья: похоже на знание ответа</span>` : "") +
-    (r.canary ? `<span class="badge wrong">канарейка: ${esc(r.canary)}</span>` : "") + "</div>";
+    (r.canary ? `<span class="badge wrong">канарейка${PUB ? "" : ": " + esc(r.canary)}</span>` : "") + "</div>";
+  if (PUB) {
+    document.getElementById("dlg-body").innerHTML =
+      `<h3>Загадка</h3><p>${linkHtml(t)}</p>` +
+      `<p class="muted">Команд взяли: ${pct(t.human)}${t.teams ? ` (${t.taken} из ${t.teams})` : ""}` +
+      (LEVELS.length ? ` · категория: ${esc(lname(t.level ?? null))}` : "") + `</p>` +
+      `<p class="muted">Ответ модели, отгадка организаторов и разбор судьи здесь не публикуются, чтобы не раскрывать загадку.` +
+      (r.exhausted ? ` Ответа нет: модель упёрлась в предел вывода (раз: ${r.exhausted}).` : r.failed ? " Ответа нет: сбой прогона." : "") + `</p>` +
+      `<h3>Затраты</h3><div class="stats"><span>время: ${r.seconds != null ? Math.round(r.seconds) + " с" : "—"}</span>` +
+      `<span>выходных токенов: ${r.output_tokens ?? "—"}</span>` +
+      (r.arm === "closed" ? "" : `<span>поисков: ${r.searches} · страниц прочитано: ${r.reads}</span>`) +
+      (r.withheld != null ? `<span>скрыто фильтром утечек: ${r.withheld}</span>` : "") + `<span>статус: ${esc(r.status)}</span></div>`;
+    dlg.showModal(); dlg.querySelector(".dlg-body").scrollTop = 0;
+    return;
+  }
   const notes = list => list.map(n => `<div class="note pre">${esc(n)}</div>`).join("");
   let n = 0;
   const web = r.web.length ? `<ol class="web">${r.web.flatMap(c => c.items.map(q =>

@@ -294,7 +294,9 @@ def cmd_html_report(a: argparse.Namespace) -> None:
     from .html_report import build
     dirs = [p for given in a.runs for p in ([given] if (given / "results.jsonl").is_file()
                                             else sorted(d for d in given.iterdir() if (d / "results.jsonl").is_file()))]
-    data = build(dirs, a.out, a.game, a.tasks)
+    if a.public and not a.game:
+        raise SystemExit("--public makes the page of one game: give --game")
+    data = build(dirs, a.out, a.game, a.tasks, publish=a.public)
     print(f"{a.out}: {len(data['runs'])} runs, {len(data['tasks'])} riddles, {len(data['results'])} answers")
     if a.game:
         from collections import Counter
@@ -302,7 +304,7 @@ def cmd_html_report(a: argparse.Namespace) -> None:
         routes = Counter(r for t in data["tasks"] for r in t["routes"])
         print("levels: " + ", ".join(f"{name} {n}" for name, n in levels.items()))
         print("routes: " + ", ".join(f"{name} {n}" for name, n in sorted(routes.items())))
-        pictures = sum(bool(t.get("pictures")) for t in data["tasks"])
+        pictures = sum(bool(t.get("pictures") or t.get("pics")) for t in data["tasks"])
         print(f"riddles with pictures: {pictures}")
         for route in data["single"].get("teams", []):
             print(f"teams of {route['route']}: {len(route['teams'])} in the standings, {len(route['tasks'])} riddles of the page")
@@ -669,6 +671,9 @@ def main() -> None:
                                    "riddles graded by the game's categories")
     hr.add_argument("--tasks", type=Path, default=Path("data/tasks"),
                     help="where the games' task files are; --game reads the riddles' categories there")
+    hr.add_argument("--public", action="store_true",
+                    help="with --game: a page to publish, with links to the riddles on runcity.org instead of their "
+                         "texts and pictures, and without keys or the solvers' answers")
     hr.set_defaults(func=cmd_html_report)
 
     ss = sub.add_parser("sub-start", help="subscription mode: open a run for Claude Code subagents")

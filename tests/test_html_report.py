@@ -102,13 +102,38 @@ def test_one_game_page_grades_riddles_by_the_easiest_category_and_drops_live(tmp
     other = _run(tmp_path, "r2", "sonnet", [_row("sonnet", "closed", "g/cp2", "wrong")])
     data = collect([spb, other], "2026", tmp_path / "tasks", tmp_path)
     assert data["single"] == {"game": "2026", "title": "Бегущий Город 2026, Санкт-Петербург",
-                              "levels": ["Sphinx Light", "Sphinx Middle", "Sphinx Pro"]}
+                              "levels": ["Sphinx Light", "Sphinx Middle", "Sphinx Pro"], "date": "2026-09-19"}
     assert [t["level"] for t in data["tasks"]] == ["Sphinx Light", "Sphinx Middle", "Sphinx Pro", None]
     assert data["arms"] == ["closed", "dated"] and [r["id"] for r in data["runs"]] == ["r1"] and len(data["results"]) == 8
     out = tmp_path / "spb.html"
     build([spb, other], out, "2026", tmp_path / "tasks", tmp_path)
     assert '"single": {"game": "2026"' in out.read_text(encoding="utf-8")
     assert "single" not in collect([spb, other]) and "level" not in collect([spb, other])["tasks"][0]
+
+
+def test_public_page_links_the_riddles_and_keeps_no_text_key_or_answer(tmp_path):
+    import pytest
+
+    from rcbench.html_report import public
+    from rcbench.tasks import save_tasks
+    save_tasks([_task("2026/cp1", ["lion-pro", "sphynx-middle"]), _task("2026/cp2", ["angel"])], tmp_path / "tasks" / "2026.jsonl")
+    rows = [_row("sonnet", "dated", f"2026/cp{n}", "correct") for n in (1, 2)]
+    for r in rows:
+        r["answer"] = {"place": "Тайное место решателя", "clues": "Тайные зацепки", "onsite_answer": "тайный ответ"}
+        r["verdict"]["comment"] = "Тайный разбор судьи"
+        r["transcript"][0]["output"]["checkpoint_text"] = "Тайный текст загадки"
+        r["canary"] = "тайный ответ"
+    run = _run(tmp_path, "r1", "sonnet", rows)
+    out = tmp_path / "public.html"
+    data = build([run], out, "2026", tmp_path / "tasks", tmp_path, publish=True)
+    assert [t["url"] for t in data["tasks"]] == ["https://www.runcity.org/ru/events/2026/routes/sphynx-middle/#cp1",
+                                                 "https://www.runcity.org/ru/events/2026/routes/angel/#cp2"]
+    first = data["results"][0]
+    assert first["outcome"] == "correct" and first["searches"] == 2 and first["reads"] == 1 and first["canary"] is True
+    page = out.read_text(encoding="utf-8")
+    assert "Тайн" not in page and "тайн" not in page and '"public": {"site": "https://www.runcity.org/ru/events/2026/"' in page
+    with pytest.raises(ValueError):
+        public(collect([run]))
 
 
 def test_one_game_page_needs_the_game_s_task_file(tmp_path):
