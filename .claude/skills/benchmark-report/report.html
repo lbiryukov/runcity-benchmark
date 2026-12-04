@@ -157,6 +157,8 @@ ol.web li.read { color: var(--ink-2); }
 .note { border-left: 3px solid var(--grid); padding: 2px 0 2px 10px; margin: 6px 0; }
 details summary { cursor: pointer; color: var(--accent); }
 .muted { color: var(--ink-2); }
+.credits p { margin: 0 0 8px; } .credits p:last-child { margin-bottom: 0; }
+a.riddle { white-space: nowrap; }
 .stats { display: flex; gap: 16px; flex-wrap: wrap; color: var(--ink-2); font-size: 12px; }
 </style>
 </head>
@@ -164,6 +166,7 @@ details summary { cursor: pointer; color: var(--accent); }
 <main>
   <h1 id="title">Бенчмарк загадок Бегущего города</h1>
   <p class="sub" id="summary"></p>
+  <section class="card credits" id="credits" hidden></section>
 
   <section class="card" id="filter-card">
     <div class="row">
@@ -205,6 +208,17 @@ details summary { cursor: pointer; color: var(--accent); }
     <div class="legend" id="people-legend"></div>
     <div id="people-total"></div>
     <div id="people"></div>
+  </section>
+
+  <section class="card" id="place-card" hidden>
+    <div class="row"><h2>Какое место заняли бы модели</h2><div class="switches"><div class="seg" id="place-pics" role="group" aria-label="Загадки с картинками">
+      <button data-pics="with">Включая загадки с картинками</button><button data-pics="without">Без загадок с картинками</button></div>
+      <button class="btn" id="place-more" aria-expanded="false">Подробнее</button></div></div>
+    <p class="sub">Модель — как команда в зачёте категории, без интернета. Места считаются, как у организаторов, по числу взятых
+      основных КП; бонусы на число КП не влияют. Считаются только основные загадки бенчмарка, команды перераспределены по ним
+      же. При равном числе КП организаторы сравнивают время, а его у модели нет, поэтому место — диапазон: от первого до
+      последнего среди команд с тем же числом КП. «Fable + Astra» — загадка взята, если её решила хотя бы одна из двух.</p>
+    <div id="place"></div>
   </section>
 
   <section class="card">
@@ -274,6 +288,7 @@ const pct = v => v == null ? "—" : Math.round(v * 100) + "%";
 const armColor = a => `var(--arm-${a}, var(--ink-2))`;
 // The page of one game: no filter, the arms named in words, riddles graded by the game's categories.
 const S = D.single || null;
+const PUB = !!(S && S.public);       // the page for publishing: links to the riddles instead of their texts and pictures
 const ARM = S ? {closed: "без интернета", dated: "с интернетом"} : {};
 const alabel = a => ARM[a] || a;
 const OTHER = "Другие категории";
@@ -311,10 +326,19 @@ const selGames = restore(saved && saved.games, gameIds, new Set(gameIds));
 const selRuns = restore(saved && saved.runs, runIds, newestRuns());
 const runTitle = r => `${r.games.map(g => GAME[g] || g).join(", ")} · ${mlabel(r.model)} · ${r.arms.join(", ")}`;
 const nonLive = () => D.arms.filter(a => a !== "live");
-let heatArm = nonLive().includes("dated") ? "dated" : nonLive()[0];
+let heatArm = S && nonLive().includes("closed") ? "closed" : nonLive().includes("dated") ? "dated" : nonLive()[0];   // a game's page opens without the web
 let heatFam = null;     // the family whose ladder the chart shows
 let heatLevel;          // undefined: every riddle; otherwise a level (null: the riddles on none of the game's levels)
 let sortBy = "id";
+if (PUB) {
+  const c = document.getElementById("credits"), when = S.date ? new Date(S.date + "T12:00:00").toLocaleDateString("ru-RU", {day: "numeric", month: "long", year: "numeric"}) : "";
+  c.hidden = false;
+  c.innerHTML = `<p>Все загадки — из игры <a href="${esc(S.public.site)}" target="_blank" rel="noopener">«${esc(S.title)}»</a>${when ? ", " + esc(when) : ""} ` +
+    `(<a href="https://www.runcity.org/" target="_blank" rel="noopener">runcity.org</a>). Их придумали авторы маршрутов «Бегущего города». ` +
+    `Спасибо оргам за чудесную игру и за то, что после неё задания открыты для всех.</p>` +
+    `<p class="muted">Это любительский бенчмарк, не связанный с организаторами игры. Модели решали загадки после игры; ` +
+    `игра прошла после даты, до которой их обучали, а сайт runcity.org в режиме с интернетом был им закрыт.</p>`;
+}
 if (S) {
   document.title = S.title + " · бенчмарк загадок";
   document.getElementById("title").textContent = S.title + ": бенчмарк загадок";
@@ -386,7 +410,9 @@ function bindTips(root) {
 // that have a picture. A column per model is the share without the web; the share with the web is a mark across
 // the column at its height, shown only without the picture riddles (they were run without the web alone).
 // The numbers stand in rows under the axis, so nothing is written on the columns.
-const hasPics = t => !!(t && t.pictures && t.pictures.length);
+const hasPics = t => !!(t && ((t.pictures && t.pictures.length) || t.pics));
+const linkHtml = t => t.url ? `<a class="riddle" href="${esc(t.url)}" target="_blank" rel="noopener">загадка ${esc(t.id.split("/").pop().replace("cp", "КП "))} на сайте игры ↗</a>` +
+  (hasPics(t) ? ` <span class="muted">· с картинкой</span>` : "") : "";
 const picTasks = D.tasks.filter(hasPics).length;
 let withPics = true;
 let allWithPics = true;     // the chart of every riddle
@@ -403,13 +429,15 @@ function levelChart(id, R, models, groups, arms) {
   };
   const shown = ["dated", "closed"].filter(a => arms.includes(a));      // the rows of numbers, top to bottom
   const one = groups.length === 1, many = models.length > 4;
-  const L = 140, T = 12, plotH = one ? 220 : 180, slot = one ? 64 : many ? 44 : 50, pad = many ? 22 : 30, barW = one ? 36 : many ? 26 : 30;
-  const numY = i => 58 + 19 * i, titleY = numY(shown.length - 1) + 27;
+  const above = shown.length === 1 && shown[0] === "closed";     // bars alone: the number stands over its bar, no row under the axis
+  // every group is named above its chart, on a band across its width: the name is what tells the charts apart
+  const L = 140, T = 54, plotH = one ? 220 : 180, slot = one ? 64 : many ? 44 : 50, pad = many ? 22 : 30, barW = one ? 36 : many ? 26 : 30;
+  const numY = i => 58 + 19 * i, bottomY = above ? 40 : numY(shown.length - 1) + 12;
   // The groups go on as many rows as the width needs, each row a chart of its own with the same axis.
   const groupW = models.length * slot + pad;
   const fit = Math.max(1, Math.min(groups.length, Math.floor(((el.clientWidth || 1100) - L) / groupW)));
   const perRow = Math.ceil(groups.length / Math.ceil(groups.length / fit));     // rows of equal length: 2 + 2, not 3 + 1
-  const rowH = T + plotH + titleY + 18, W = L + groupW * perRow, H = rowH * Math.ceil(groups.length / perRow);
+  const rowH = T + plotH + bottomY + 24, W = L + groupW * perRow, H = rowH * Math.ceil(groups.length / perRow);
   const rowOf = i => Math.floor(i / perRow), baseOf = k => k * rowH + T + plotH;
   const y = (v, k) => k * rowH + T + plotH * (1 - v);
   const part = (x, v0, v1, fill, round, k) => {
@@ -430,6 +458,7 @@ function levelChart(id, R, models, groups, arms) {
       s += `<line x1="${L}" x2="${right}" y1="${y(g, k)}" y2="${y(g, k)}" stroke="var(${g ? "--grid" : "--axis"})"/>`;
       s += `<text x="${L - 10}" y="${y(g, k) + 4}" text-anchor="end">${g * 100}%</text>`;
     }
+    if (above) continue;
     s += `<rect x="0" y="${base + 40}" width="${right}" height="${19 * shown.length + 6}" rx="6" fill="var(--wash)"/>`;
     shown.forEach((arm, i) => { s += `<text x="10" y="${base + numY(i)}">${esc(alabel(arm))}, %</text>`; });
   }
@@ -445,11 +474,14 @@ function levelChart(id, R, models, groups, arms) {
       // a model is named in two lines, "Astra" over "GPT-6.2": the full name does not fit a column
       s += `<text x="${cx}" y="${base + 17}" text-anchor="middle" style="fill:var(--ink)">${esc(mname(m))}</text>` +
            (mseries(m) ? `<text x="${cx}" y="${base + 31}" text-anchor="middle" style="font-size:9.5px">${esc(mseries(m))}</text>` : "") +
-           shown.map((a, r) => `<text class="val" x="${cx}" y="${base + numY(r)}" text-anchor="middle">${num(st[a], m, lv, a)}</text>`).join("") + `</g>`;
+           (above ? `<text class="val" x="${cx}" y="${y(off ? off.v : 0, k) - 6}" text-anchor="middle">${num(off, m, lv, "closed")}</text>`
+                  : shown.map((a, r) => `<text class="val" x="${cx}" y="${base + numY(r)}" text-anchor="middle">${num(st[a], m, lv, a)}</text>`).join("")) + `</g>`;
     });
-    if (i % perRow) s += `<line x1="${gx - pad / 2}" x2="${gx - pad / 2}" y1="${base + 6}" y2="${base + titleY + 4}" stroke="var(--grid)"/>`;
-    s += `<text x="${gx + (groupW - pad) / 2}" y="${base + titleY}" text-anchor="middle" style="fill:var(--ink);font-size:13px;font-weight:600">${esc(lv.name)}` +
-         `<tspan style="fill:var(--ink-2);font-size:12px;font-weight:400"> · ${riddles(lv.n)}</tspan></text>`;
+    const top = k * rowH, cx = gx + (groupW - pad) / 2;
+    if (i % perRow) s += `<line x1="${gx - pad / 2}" x2="${gx - pad / 2}" y1="${top + 4}" y2="${base + bottomY}" stroke="var(--grid)"/>`;
+    s += `<rect x="${gx - pad / 2 + 6}" y="${top + 4}" width="${groupW - 12}" height="34" rx="8" fill="var(--wash)"/>` +
+         `<text x="${cx}" y="${top + 27}" text-anchor="middle" style="fill:var(--ink);font-size:17px;font-weight:700">${esc(lv.name)}` +
+         `<tspan style="fill:var(--ink-2);font-size:13px;font-weight:400"> · ${riddles(lv.n)}</tspan></text>`;
   });
   el.innerHTML = s + "</svg>"; bindTips(el);
   if (short.length) {
@@ -639,7 +671,7 @@ function openPop(g) {
     `<button class="btn" id="pop-close" aria-label="Закрыть">✕</button></div><div class="pop-list">` +
     c.list.map(({t, w}) => `<button class="pop-item" data-task="${esc(t.id)}"><span class="line"><span><b>${esc(t.id)}</b> · команд ${pct(t.human)}` +
       `${t.teams ? ` (${t.taken}/${t.teams})` : ""}${LEVELS.length ? " · " + esc(lshort(t.level)) : ""}</span><span class="go">к таблице ↓</span></span>` +
-      `<span class="txt">${esc(t.text || "—")}</span>` +
+      (PUB ? "" : `<span class="txt">${esc(t.text || "—")}</span>`) +
       `<span class="muted">решили: ${esc(w.by.join(", ") || "никто")} · пробовали: ${esc(w.tried.join(", "))}</span></button>`).join("") + "</div>";
   popCell = g; g.setAttribute("aria-expanded", "true"); pop.classList.add("open");
   const r = g.getBoundingClientRect(), w = pop.offsetWidth, h = pop.offsetHeight;
@@ -661,7 +693,7 @@ function gotoTask(id) {
 }
 
 // ---------- chart: the models among the teams ----------
-let peopleWithPics = false;
+let peopleWithPics = true;
 const teamsWord = n => { const a = n % 10, b = n % 100;
   return n + " " + (a === 1 && b !== 11 ? "команда" : a >= 2 && a <= 4 && (b < 12 || b > 14) ? "команды" : "команд"); };
 const peopleWord = n => { const a = n % 10, b = n % 100;
@@ -782,6 +814,111 @@ function drawPeople() {
 }
 document.querySelectorAll("#people-pics button").forEach(b => b.onclick = () => { peopleWithPics = b.dataset.pics === "with"; drawPeople(); });
 
+// ---------- chart: the place a model would have taken ----------
+const PLAYERS = [{name: "Fable", models: ["fable"]}, {name: "Astra", models: ["gpt-6.2-astra"]},
+                 {name: "Fable + Astra", models: ["fable", "gpt-6.2-astra"]}];
+let placeWithPics = true;
+let placeFull = false;      // the short view: Fable + Astra alone, a row per category
+function drawPlace() {
+  const card = document.getElementById("place-card");
+  const routes = S && S.teams ? S.teams.filter(r => /^sphynx-/.test(r.route)) : [];
+  const players = PLAYERS.filter(p => p.models.every(m => D.models.includes(m)));
+  if (!routes.length || !players.length) { card.hidden = true; return; }
+  card.hidden = false;
+  const pics = document.getElementById("place-pics");
+  pics.hidden = !picTasks;
+  pics.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", (b.dataset.pics === "with") === placeWithPics));
+  const R = rows().filter(r => r.arm === "closed" && r.outcome === "correct");
+  const solved = new Set(R.map(r => r.model + "|" + r.task));
+  const more = document.getElementById("place-more");
+  more.textContent = placeFull ? "Свернуть" : "Подробнее"; more.setAttribute("aria-expanded", placeFull);
+  let html = "";
+  const short = [];
+  for (const route of routes) {
+    const bonus = new Set(route.bonus || []);
+    const main = route.tasks.filter(id => !bonus.has(id) && (placeWithPics || !hasPics(TASKS[id])));
+    const inMain = new Set(main), n = main.length;
+    if (!n) continue;
+    const counts = route.teams.map(t => n - t.missed.filter(id => inMain.has(id)).length).sort((a, b) => b - a);
+    const N = counts.length;
+    const res = players.map(p => {
+      const got = main.filter(id => p.models.some(m => solved.has(m + "|" + id))).length;
+      return {p, got, from: 1 + counts.filter(c => c > got).length, to: 1 + counts.filter(c => c >= got).length};
+    });
+    if (!placeFull) { short.push({route, n, N, counts, r: res[res.length - 1]}); continue; }
+    // places 1..N+1 left to right; teams with the same number of KPs are a band, a model is a bar over its places
+    const W = 1000, L = 150, Rr = 20, plotW = W - L - Rr, cell = plotW / (N + 1);
+    const xs = pl => L + (pl - 1) * cell;
+    const rowH = 34, top = 44, H = top + players.length * rowH + 30;
+    let s = `<svg viewBox="0 0 ${W} ${H}" style="width:100%;max-width:${W}px;min-width:640px" role="img" aria-label="Места моделей: ${esc(route.name)}">`;
+    let i = 0, band = 0;
+    while (i < N) {
+      let j = i; while (j < N && counts[j] === counts[i]) j++;
+      const x0 = xs(i + 1), w = (j - i) * cell;
+      s += `<g data-tip="${esc(`<b>Места ${i + 1}${j - i > 1 ? "–" + j : ""}</b><br>${teamsWord(j - i)} с ${counts[i]} из ${n} основных КП`)}">` +
+           `<rect x="${x0}" y="${top - 14}" width="${w}" height="${players.length * rowH + 14}" fill="${band % 2 ? "transparent" : "var(--wash)"}"/></g>`;
+      if (w > 40) s += `<text x="${x0 + w / 2}" y="${top - 20}" text-anchor="middle" style="font-size:11px">${counts[i]} КП</text>`;
+      i = j; band++;
+    }
+    // N teams and the model: N + 1 places
+    for (const pl of [...new Set([1, ...Array.from({length: Math.floor(N / 5)}, (_, k) => (k + 1) * 5).filter(x => x < N), N + 1])]) {
+      s += `<text x="${xs(pl) + cell / 2}" y="${H - 8}" text-anchor="middle" style="font-size:11px">${pl}</text>`;
+    }
+    s += `<text x="${L - 10}" y="${H - 8}" text-anchor="end" style="font-size:11px">место</text>`;
+    res.forEach((r, k) => {
+      const cy = top + k * rowH + rowH / 2 - 4, x0 = xs(r.from) + 2, w = (r.to - r.from + 1) * cell - 4;
+      const range = r.from === r.to ? `${r.from}` : `${r.from}–${r.to}`;
+      const below = N + 1 - r.to;      // teams behind the model even at its lowest place
+      const tip = `<b>${esc(r.p.name)}</b> · ${alabel("closed")}<br>основных КП ${r.got} из ${n}<br>место ${range} из ${N + 1}` +
+                  `<br>ниже наверняка: ${teamsWord(below)}`;
+      const label = `${range} место из ${N + 1} · ${r.got} из ${n} КП · ниже ${teamsWord(below)}`, lw = label.length * 6.1;
+      // the label goes right of the bar where it fits, else left of it, else inside it
+      const at = x0 + w + 8 + lw <= W ? "right" : x0 - 8 - lw >= L ? "left" : "inside";
+      s += `<g data-tip="${esc(tip)}"><text x="${L - 10}" y="${cy + 4}" text-anchor="end" style="fill:var(--ink);font-size:13px;font-weight:600">${esc(r.p.name)}</text>` +
+           `<rect x="${x0}" y="${cy - 8}" width="${w}" height="${at === "inside" ? 20 : 16}" rx="8" fill="var(--net-off)" transform="translate(0 ${at === "inside" ? -2 : 0})"/>` +
+           `<text x="${at === "left" ? x0 - 8 : at === "right" ? x0 + w + 8 : x0 + 10}" y="${cy + 4}" text-anchor="${at === "left" ? "end" : "start"}" ` +
+           `style="fill:${at === "inside" ? "#fff" : "var(--ink)"};font-size:12px">${label}</text></g>`;
+    });
+    s += "</svg>";
+    html += `<div class="route"><h3>${esc(route.name)} <span class="muted">· ${riddles(n)} (основные КП) · ${teamsWord(N)} в зачёте</span></h3>` +
+            `<div class="tablewrap">${s}</div></div>`;
+  }
+  if (!placeFull && short.length) html = placeShort(short);
+  const el = document.getElementById("place");
+  el.innerHTML = html; bindTips(el);
+}
+// The short view: one chart, a row per category, its places stretched over the same width, the last player alone.
+function placeShort(list) {
+  const W = 1000, L = 150, Rr = 20, plotW = W - L - Rr, rowH = 62, top = 30, H = top + list.length * rowH + 6;
+  const who = list[0].r.p.name;
+  let s = `<svg viewBox="0 0 ${W} ${H}" style="width:100%;max-width:${W}px;min-width:640px" role="img" aria-label="Места ${esc(who)} по категориям">`;
+  s += `<text x="${L}" y="16" style="fill:var(--ink);font-size:13px;font-weight:600">${esc(who)} · ${esc(alabel("closed"))}</text>` +
+       `<text x="${L + plotW}" y="16" text-anchor="end" style="font-size:11px">место: от первого слева до последнего справа</text>`;
+  list.forEach(({route, n, N, counts, r}, k) => {
+    const y0 = top + k * rowH, cell = plotW / (N + 1), xs = pl => L + (pl - 1) * cell;
+    s += `<text x="${L - 12}" y="${y0 + 22}" text-anchor="end" style="fill:var(--ink);font-size:14px;font-weight:700">${esc(route.name)}</text>` +
+         `<text x="${L - 12}" y="${y0 + 38}" text-anchor="end" style="font-size:11px">${teamsWord(N)}</text>` +
+         `<rect x="${L}" y="${y0 + 8}" width="${plotW}" height="22" fill="var(--wash)"/>`;
+    let i = 0, band = 0;
+    while (i < N) {
+      let j = i; while (j < N && counts[j] === counts[i]) j++;
+      s += `<g data-tip="${esc(`<b>${esc(route.name)} · места ${i + 1}${j - i > 1 ? "–" + j : ""}</b><br>${teamsWord(j - i)} с ${counts[i]} из ${n} основных КП`)}">` +
+           `<rect x="${xs(i + 1)}" y="${y0 + 8}" width="${(j - i) * cell}" height="22" fill="${band % 2 ? "var(--grid)" : "var(--wash)"}"/></g>`;
+      i = j; band++;
+    }
+    const x0 = xs(r.from) + 1, w = Math.max(6, (r.to - r.from + 1) * cell - 2), range = r.from === r.to ? `${r.from}` : `${r.from}–${r.to}`;
+    const below = N + 1 - r.to;
+    const tip = `<b>${esc(r.p.name)} · ${esc(route.name)}</b><br>основных КП ${r.got} из ${n}<br>место ${range} из ${N + 1}<br>ниже наверняка: ${teamsWord(below)}`;
+    const label = `${range} место из ${N + 1} · ${r.got} из ${n} КП · ниже ${teamsWord(below)}`;
+    const leftSide = x0 + w / 2 > L + plotW / 2;
+    s += `<g data-tip="${esc(tip)}"><rect x="${x0}" y="${y0 + 5}" width="${w}" height="28" rx="6" fill="var(--net-off)"/>` +
+         `<text x="${leftSide ? x0 + w : x0}" y="${y0 + 49}" text-anchor="${leftSide ? "end" : "start"}" style="fill:var(--ink);font-size:12.5px">${label}</text></g>`;
+  });
+  return `<div class="tablewrap">${s}</svg></div>`;
+}
+document.getElementById("place-more").onclick = () => { placeFull = !placeFull; drawPlace(); };
+document.querySelectorAll("#place-pics button").forEach(b => b.onclick = () => { placeWithPics = b.dataset.pics === "with"; drawPlace(); });
+
 // ---------- table ----------
 // The page scrolls as one, and the table may scroll sideways in its frame, so the header cannot simply stick:
 // once it has gone above the window, a copy of it is shown at the top, column for column, moved with the frame.
@@ -814,7 +951,7 @@ tasksWrap.addEventListener("scroll", placeHead, {passive: true});
 // the columns change their width when pictures load or the window changes: measure them again
 if (window.ResizeObserver) new ResizeObserver(() => stickHead(document.getElementById("tasks"))).observe(document.getElementById("tasks"));
 else addEventListener("resize", () => stickHead(document.getElementById("tasks")));
-const picsHtml = t => hasPics(t) ? `<div class="pics">${t.pictures.map((p, i) =>
+const picsHtml = t => t.pictures && t.pictures.length ? `<div class="pics">${t.pictures.map((p, i) =>
   `<img src="${p}" loading="lazy" data-task="${esc(t.id)}" data-n="${i}" alt="Картинка к загадке ${esc(t.id)}">`).join("")}</div>` : "";
 const bindPics = root => root.querySelectorAll(".pics img").forEach(img => img.onclick = () => openPic(img.dataset.task, +img.dataset.n));
 function openPic(id, n) {
@@ -835,7 +972,7 @@ function drawTable() {
   if (sortBy === "level") tasks = [...tasks].sort((a, b) => LEVELS.indexOf(a.level ?? null) - LEVELS.indexOf(b.level ?? null));
   let h = `<thead><tr><th rowspan="2">КП</th>` +
           (LEVELS.length ? `<th rowspan="2" class="sortable" id="sort-level" title="Сортировать">Категория ${sortBy === "level" ? "▲" : "↕"}</th>` : "") +
-          `<th rowspan="2">Задание</th>` +
+          `<th rowspan="2">${PUB ? "Загадка" : "Задание"}</th>` +
           `<th rowspan="2" class="sortable" id="sort-human" title="Сортировать">Команд ${sortBy === "human" ? "▼" : "↕"}</th>`;
   // a model gets columns only for the arms it ran in: a column of dashes for an arm it never had says nothing
   const armsOf = Object.fromEntries(models.map(m => [m, arms.filter(a => R.some(r => r.model === m && r.arm === a))]));
@@ -846,7 +983,8 @@ function drawTable() {
   for (const t of tasks) {
     h += `<tr data-task="${esc(t.id)}"><td class="cp">${esc(t.id)}</td>` +
          (LEVELS.length ? `<td class="lvl${t.level ? "" : " muted"}" title="${esc(lname(t.level ?? null) + ". Маршруты: " + ((t.routes || []).join(", ") || "—"))}">${esc((dense ? lshort : lname)(t.level ?? null))}</td>` : "") +
-         `<td class="text"><div class="clamp">${esc(t.text || "—")}</div>${t.question ? `<div class="q">На месте: ${esc(t.question)}</div>` : ""}${picsHtml(t)}</td>` +
+         (PUB ? `<td class="text">${linkHtml(t)}</td>` :
+         `<td class="text"><div class="clamp">${esc(t.text || "—")}</div>${t.question ? `<div class="q">На месте: ${esc(t.question)}</div>` : ""}${picsHtml(t)}</td>`) +
          `<td class="num"><span class="bar" style="width:${Math.round((t.human || 0) * 40)}px"></span>${pct(t.human)}` +
          `${t.teams ? `<div class="muted">${t.taken}/${t.teams}</div>` : ""}</td>`;
     for (const m of models) armsOf[m].forEach((a, i) => {
@@ -889,7 +1027,21 @@ function openCard(r) {
     `<div class="badges"><span class="badge ${esc(r.outcome)}">${SYMBOL[r.outcome] || "?"} ${esc(OUTCOME[r.outcome] || r.outcome)}</span>` +
     (r.v_reasoning ? `<span class="badge">${esc(REASONING[r.v_reasoning] || r.v_reasoning)}</span>` : "") +
     (r.knows ? `<span class="badge wrong">судья: похоже на знание ответа</span>` : "") +
-    (r.canary ? `<span class="badge wrong">канарейка: ${esc(r.canary)}</span>` : "") + "</div>";
+    (r.canary ? `<span class="badge wrong">канарейка${PUB ? "" : ": " + esc(r.canary)}</span>` : "") + "</div>";
+  if (PUB) {
+    document.getElementById("dlg-body").innerHTML =
+      `<h3>Загадка</h3><p>${linkHtml(t)}</p>` +
+      `<p class="muted">Команд взяли: ${pct(t.human)}${t.teams ? ` (${t.taken} из ${t.teams})` : ""}` +
+      (LEVELS.length ? ` · категория: ${esc(lname(t.level ?? null))}` : "") + `</p>` +
+      `<p class="muted">Ответ модели, отгадка организаторов и разбор судьи здесь не публикуются, чтобы не раскрывать загадку.` +
+      (r.exhausted ? ` Ответа нет: модель упёрлась в предел вывода (раз: ${r.exhausted}).` : r.failed ? " Ответа нет: сбой прогона." : "") + `</p>` +
+      `<h3>Затраты</h3><div class="stats"><span>время: ${r.seconds != null ? Math.round(r.seconds) + " с" : "—"}</span>` +
+      `<span>выходных токенов: ${r.output_tokens ?? "—"}</span>` +
+      (r.arm === "closed" ? "" : `<span>поисков: ${r.searches} · страниц прочитано: ${r.reads}</span>`) +
+      (r.withheld != null ? `<span>скрыто фильтром утечек: ${r.withheld}</span>` : "") + `<span>статус: ${esc(r.status)}</span></div>`;
+    dlg.showModal(); dlg.querySelector(".dlg-body").scrollTop = 0;
+    return;
+  }
   const notes = list => list.map(n => `<div class="note pre">${esc(n)}</div>`).join("");
   let n = 0;
   const web = r.web.length ? `<ol class="web">${r.web.flatMap(c => c.items.map(q =>
@@ -930,7 +1082,7 @@ function refresh() {
                                 : `Прогонов выбрано: ${selRuns.size} из ${D.runs.length}`;
   document.getElementById("summary").textContent =
     `${what} · прогонов в расчёте: ${new Set(R.map(r => r.run)).size} · загадок: ${new Set(R.map(r => r.task)).size} · решений: ${R.length}`;
-  drawBars(); drawPeople(); drawHeatArms(); drawHeat(); drawTable(); drawCanary();
+  drawBars(); drawPeople(); drawPlace(); drawHeatArms(); drawHeat(); drawTable(); drawCanary();
 }
 drawRuns(); refresh();
 })();
