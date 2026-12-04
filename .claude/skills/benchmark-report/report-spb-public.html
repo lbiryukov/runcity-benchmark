@@ -334,8 +334,8 @@ if (PUB) {
   const c = document.getElementById("credits"), when = S.date ? new Date(S.date + "T12:00:00").toLocaleDateString("ru-RU", {day: "numeric", month: "long", year: "numeric"}) : "";
   c.hidden = false;
   c.innerHTML = `<p>Все загадки — из игры <a href="${esc(S.public.site)}" target="_blank" rel="noopener">«${esc(S.title)}»</a>${when ? ", " + esc(when) : ""} ` +
-    `(<a href="https://www.runcity.org/" target="_blank" rel="noopener">runcity.org</a>). Их придумали авторы маршрутов «Бегущего города», ` +
-    `им и организаторам принадлежат тексты, фотографии и отгадки; спасибо им за игру и за то, что после неё задания с разборами открыты для всех.</p>` +
+    `(<a href="https://www.runcity.org/" target="_blank" rel="noopener">runcity.org</a>). Их придумали авторы маршрутов «Бегущего города». ` +
+    `Спасибо оргам за чудесную игру и за то, что после неё задания открыты для всех.</p>` +
     `<p class="muted">Это любительский бенчмарк, не связанный с организаторами игры. Модели решали загадки после игры; ` +
     `игра прошла после даты, до которой их обучали, а сайт runcity.org в режиме с интернетом был им закрыт.</p>`;
 }
@@ -429,9 +429,10 @@ function levelChart(id, R, models, groups, arms) {
   };
   const shown = ["dated", "closed"].filter(a => arms.includes(a));      // the rows of numbers, top to bottom
   const one = groups.length === 1, many = models.length > 4;
+  const above = shown.length === 1 && shown[0] === "closed";     // bars alone: the number stands over its bar, no row under the axis
   // every group is named above its chart, on a band across its width: the name is what tells the charts apart
   const L = 140, T = 54, plotH = one ? 220 : 180, slot = one ? 64 : many ? 44 : 50, pad = many ? 22 : 30, barW = one ? 36 : many ? 26 : 30;
-  const numY = i => 58 + 19 * i, bottomY = numY(shown.length - 1) + 12;
+  const numY = i => 58 + 19 * i, bottomY = above ? 40 : numY(shown.length - 1) + 12;
   // The groups go on as many rows as the width needs, each row a chart of its own with the same axis.
   const groupW = models.length * slot + pad;
   const fit = Math.max(1, Math.min(groups.length, Math.floor(((el.clientWidth || 1100) - L) / groupW)));
@@ -457,6 +458,7 @@ function levelChart(id, R, models, groups, arms) {
       s += `<line x1="${L}" x2="${right}" y1="${y(g, k)}" y2="${y(g, k)}" stroke="var(${g ? "--grid" : "--axis"})"/>`;
       s += `<text x="${L - 10}" y="${y(g, k) + 4}" text-anchor="end">${g * 100}%</text>`;
     }
+    if (above) continue;
     s += `<rect x="0" y="${base + 40}" width="${right}" height="${19 * shown.length + 6}" rx="6" fill="var(--wash)"/>`;
     shown.forEach((arm, i) => { s += `<text x="10" y="${base + numY(i)}">${esc(alabel(arm))}, %</text>`; });
   }
@@ -472,7 +474,8 @@ function levelChart(id, R, models, groups, arms) {
       // a model is named in two lines, "Astra" over "GPT-6.2": the full name does not fit a column
       s += `<text x="${cx}" y="${base + 17}" text-anchor="middle" style="fill:var(--ink)">${esc(mname(m))}</text>` +
            (mseries(m) ? `<text x="${cx}" y="${base + 31}" text-anchor="middle" style="font-size:9.5px">${esc(mseries(m))}</text>` : "") +
-           shown.map((a, r) => `<text class="val" x="${cx}" y="${base + numY(r)}" text-anchor="middle">${num(st[a], m, lv, a)}</text>`).join("") + `</g>`;
+           (above ? `<text class="val" x="${cx}" y="${y(off ? off.v : 0, k) - 6}" text-anchor="middle">${num(off, m, lv, "closed")}</text>`
+                  : shown.map((a, r) => `<text class="val" x="${cx}" y="${base + numY(r)}" text-anchor="middle">${num(st[a], m, lv, a)}</text>`).join("")) + `</g>`;
     });
     const top = k * rowH, cx = gx + (groupW - pad) / 2;
     if (i % perRow) s += `<line x1="${gx - pad / 2}" x2="${gx - pad / 2}" y1="${top + 4}" y2="${base + bottomY}" stroke="var(--grid)"/>`;
