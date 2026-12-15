@@ -38,3 +38,6 @@ runs/20261202-125726-sub-gpt-6-luna
 runs/20261202-155301-sub-sonnet
 runs/20261202-155306-sub-opus
 runs/20261202-205447-sub-fable
+# Санкт-Петербург 2026, gpt-6.3-astra на Codex (ветка claude/admiring-mayer-7urk15): closed, усилие xhigh, все 72 загадки
+# (38 текстовых и 34 с картинками) в одном прогоне. Канарейка у closed/2026/cp702 (решатель назвал ответ на месте).
+runs/20261215-215234-sub-gpt-6.3-astra
