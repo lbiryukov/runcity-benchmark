@@ -1,0 +1,4 @@
+{"at": "2026-12-15T21:52:49+00:00", "observed_at": "2026-12-15T21:52:31.628908Z", "label": "start", "five_hour": {"utilization": 0.31, "resets_at": 1797381600}, "seven_day": {"utilization": 0.3, "resets_at": 1797674400}}
+{"at": "2026-12-15T22:21:49+00:00", "observed_at": "2026-12-15T22:16:29.634218Z", "label": "batch", "five_hour": {"utilization": 0.39, "resets_at": 1797381600}, "seven_day": {"utilization": 0.31, "resets_at": 1797674400}}
+{"at": "2026-12-15T22:50:34+00:00", "observed_at": "2026-12-15T22:40:46.723329Z", "label": "batch", "five_hour": {"utilization": 0.41, "resets_at": 1797381600}, "seven_day": {"utilization": 0.31, "resets_at": 1797674400}}
+{"at": "2026-12-15T23:34:50+00:00", "observed_at": "2026-12-15T23:28:48.789952Z", "label": "end", "five_hour": {"utilization": 0.45, "resets_at": 1797381600}, "seven_day": {"utilization": 0.31, "resets_at": 1797674400}}
