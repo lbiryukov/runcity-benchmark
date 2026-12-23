@@ -80,8 +80,7 @@ three of them, and the switch for the picture riddles stays on top in both views
 
 - **The report holds the organisers' keys** (the «Отгадка» in every card) and the riddles; so does
   `report-spb.html`, and every rule here is about both. It is
-  committed (not ignored) because the repository is private, like `data/tasks/`; it must never be published
-  outside it (no Artifact, Drive, mail or gist). Do not read `report.html` into your context: it
+  committed (not ignored), like `data/tasks/`. Do not read `report.html` into your context: it
   is built from data, and checking it needs the counts the command prints and a render, not its text.
   Do not run this skill while a benchmark run is in progress in the session; the orchestrating session
   runs it once its runs are finished (`sub-finish` done, no solver or judge still working), as the

@@ -5,7 +5,7 @@ With `game` the page is about that one game: no filter, no `live` arm, the arms 
 has graded categories (`LEVELS`), every riddle carries the easiest category it is on: the bars are grouped by it,
 the heatmap is filtered by it and the table shows it.
 
-The page holds what the judge saw, the organisers' key included, so it is as private as `runs/` itself.
+The page holds what the judge saw, the organisers' key included, as `runs/` itself does.
 """
 from __future__ import annotations
 
